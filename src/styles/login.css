@@ -1,0 +1,844 @@
+/* GOOGLE FONT */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+
+    /* NEW COLOUR PALETTE */
+
+    --primary: #3367A1;
+    --secondary: #66A3BE;
+    --mint: #C9E0DD;
+    --cream: #F2EFE7;
+
+    --dark-blue: #285482;
+    --text: #202B36;
+    --white: #ffffff;
+
+}
+
+body {
+
+    min-height: 100vh;
+    font-family: "DM Sans", Arial, sans-serif;
+    background: var(--cream);
+    color: var(--text);
+
+}
+
+
+/* MAIN LAYOUT */
+
+.page {
+
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+
+}
+
+
+/* LEFT SECTION */
+
+.login-side {
+
+    min-height: 100vh;
+    padding: 40px 4.2vw 28px;
+
+    display: flex;
+    flex-direction: column;
+
+    background: var(--cream);
+
+}
+
+
+/* LOGO */
+
+.brand {
+
+    color: var(--primary);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -1.2px;
+
+}
+
+
+/* LOGIN CONTENT */
+
+.login-content {
+
+    width: min(100%, 460px);
+    margin: auto;
+    padding: 45px 0 58px;
+
+}
+
+
+/* LOGIN LABEL */
+
+.eyebrow {
+
+    color: var(--primary);
+    font-family: monospace;
+    font-size: 12px;
+    letter-spacing: .7px;
+    margin-bottom: 16px;
+
+}
+
+
+/* MAIN HEADING */
+
+h1 {
+
+    font-size: clamp(38px, 4vw, 58px);
+    line-height: 1.08;
+    letter-spacing: -2.6px;
+    margin-bottom: 13px;
+    color: var(--text);
+
+}
+
+
+/* DESCRIPTION */
+
+.intro {
+
+    color: #777b78;
+    font-size: 16px;
+    margin-bottom: 34px;
+
+}
+
+
+/* INPUT LABELS */
+
+label {
+
+    display: block;
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 8px;
+
+}
+
+
+/* PHONE NUMBER */
+
+.phone-row {
+
+    display: grid;
+    grid-template-columns: 102px 1fr;
+    gap: 10px;
+    margin-bottom: 17px;
+
+}
+
+
+.country,
+input {
+
+    height: 47px;
+    border: 1px solid #d9dfdc;
+    border-radius: 9px;
+    background: var(--white);
+    font: inherit;
+    color: var(--text);
+    outline: none;
+
+}
+
+
+.country {
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+
+}
+
+
+/* INPUT FIELDS */
+
+input {
+
+    width: 100%;
+    padding: 0 15px;
+    font-size: 14px;
+
+}
+
+input::placeholder {
+
+    color: #a5aaa6;
+
+}
+
+input:focus {
+
+    border-color: var(--secondary);
+    box-shadow: 0 0 0 3px #66A3BE30;
+
+}
+
+
+/* PASSWORD */
+
+.password-wrap {
+
+    position: relative;
+
+}
+
+.password-wrap input {
+
+    padding-right: 48px;
+
+}
+
+
+.eye {
+
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+
+    border: none;
+    background: transparent;
+    color: var(--primary);
+
+    cursor: pointer;
+    font-size: 18px;
+
+}
+
+
+/* FORGOT PASSWORD */
+
+.help-links {
+
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+
+    margin: 17px 0 18px;
+    font-size: 14px;
+
+}
+
+
+a {
+
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 500;
+
+}
+
+a:hover {
+
+    text-decoration: underline;
+
+}
+
+
+/* LOGIN BUTTON */
+
+.login-button {
+
+    width: 100%;
+    height: 54px;
+
+    border: none;
+    border-radius: 30px;
+
+    background: var(--primary);
+    color: var(--white);
+
+    font: inherit;
+    font-weight: 600;
+
+    cursor: pointer;
+    transition: 0.3s;
+
+}
+
+
+.login-button:hover {
+
+    background: var(--dark-blue);
+    transform: translateY(-2px);
+
+}
+
+.login-button span {
+
+    margin-left: 8px;
+
+}
+
+
+/* SIGNUP */
+
+.signup {
+
+    margin-top: 58px;
+    color: #747975;
+    font-size: 14px;
+
+}
+
+.signup a {
+
+    font-weight: 700;
+
+}
+
+
+/* FOOTER */
+
+.footer {
+
+    display: flex;
+    justify-content: space-between;
+
+    color: #777c78;
+    font-size: 14px;
+
+}
+
+
+/* RIGHT SECTION */
+
+.visual-side {
+
+    min-height: 100vh;
+    position: relative;
+    overflow: hidden;
+
+    background: var(--primary);
+    color: var(--white);
+
+    display: flex;
+    align-items: flex-end;
+
+    padding: 0 4.2vw 62px;
+
+}
+
+
+/* RIGHT LABEL */
+
+.right-label {
+
+    position: absolute;
+    top: 68px;
+    left: 8.2%;
+
+    color: var(--mint);
+    font: 12px monospace;
+    letter-spacing: 1px;
+
+    z-index: 2;
+
+}
+
+
+/* NETWORK DESIGN */
+
+.network {
+
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: .65;
+
+}
+
+.network g:first-child {
+
+    stroke: var(--mint);
+
+}
+
+.network g:last-child {
+
+    fill: var(--secondary);
+
+}
+
+
+/* RIGHT SIDE TEXT */
+
+.visual-copy {
+
+    position: relative;
+    z-index: 1;
+
+    max-width: 470px;
+
+}
+
+
+.visual-copy h2 {
+
+    font-size: clamp(38px, 4vw, 58px);
+    line-height: 1.05;
+    letter-spacing: -2.6px;
+
+    margin-bottom: 18px;
+
+}
+
+
+.visual-copy p {
+
+    color: var(--cream);
+    font-size: 16px;
+    line-height: 1.65;
+
+}
+
+
+/* CHAT BUTTON */
+
+.chat {
+
+    position: absolute;
+    right: 6%;
+    bottom: 6.2%;
+
+    z-index: 2;
+
+    width: 58px;
+    height: 58px;
+
+    border: none;
+    border-radius: 50%;
+
+    background: var(--secondary);
+    color: var(--white);
+
+    font-size: 24px;
+    cursor: pointer;
+
+    transition: .3s;
+
+}
+
+.chat:hover {
+
+    background: var(--dark-blue);
+    transform: scale(1.08);
+
+}
+
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 850px) {
+
+    .page {
+
+        grid-template-columns: 1fr;
+
+    }
+
+    .login-side {
+
+        min-height: 100vh;
+        padding: 28px 26px 24px;
+
+    }
+
+    .login-content {
+
+        padding: 65px 0;
+
+    }
+
+    .visual-side {
+
+        display: none;
+
+    }
+
+    .brand {
+
+        font-size: 25px;
+
+    }
+
+}
+
+
+/* MOBILE DESIGN */
+
+@media (max-width: 420px) {
+
+    .phone-row {
+
+        grid-template-columns: 88px 1fr;
+        gap: 7px;
+
+    }
+
+    .help-links {
+
+        font-size: 12px;
+
+    }
+
+    h1 {
+
+        letter-spacing: -1.8px;
+
+    }
+
+    .signup {
+
+        margin-top: 42px;
+
+    }
+
+}
+
+/* =================================
+   BRIDGEX - ANIMATIONS & HOVER
+================================= */
+
+
+/* 1. PAGE LOAD ANIMATION */
+
+.login-side {
+    animation: slideFromLeft 0.9s ease both;
+}
+
+.visual-side {
+    animation: slideFromRight 0.9s ease both;
+}
+
+@keyframes slideFromLeft {
+    from {
+        opacity: 0;
+        transform: translateX(-40px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes slideFromRight {
+    from {
+        opacity: 0;
+        transform: translateX(40px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+
+/* 2. LOGO HOVER */
+
+.brand {
+    cursor: pointer;
+    transition: 0.3s ease;
+}
+
+.brand:hover {
+    color: var(--secondary);
+    transform: translateY(-3px);
+    letter-spacing: 1px;
+}
+
+
+/* 3. HEADING ANIMATION */
+
+.login-content h1 {
+    animation: fadeUp 1s ease both;
+    animation-delay: 0.2s;
+}
+
+.intro {
+    animation: fadeUp 1s ease both;
+    animation-delay: 0.35s;
+}
+
+@keyframes fadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* 4. INPUT HOVER EFFECT */
+
+input {
+    transition: 0.3s ease;
+}
+
+input:hover {
+    border-color: var(--secondary);
+    transform: translateY(-1px);
+}
+
+input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px #66A3BE35;
+    transform: translateY(-2px);
+}
+
+
+/* 5. COUNTRY CODE HOVER */
+
+.country {
+    transition: 0.3s ease;
+    cursor: pointer;
+}
+
+.country:hover {
+    background: var(--mint);
+    border-color: var(--secondary);
+}
+
+
+/* 6. PASSWORD BUTTON HOVER */
+
+.eye {
+    transition: 0.3s ease;
+}
+
+.eye:hover {
+    color: var(--secondary);
+    transform: translateY(-50%) scale(1.2);
+}
+
+
+/* 7. LINK HOVER ANIMATION */
+
+.help-links a,
+.signup a,
+.footer a {
+    display: inline-block;
+    transition: 0.3s ease;
+}
+
+.help-links a:hover,
+.signup a:hover,
+.footer a:hover {
+    color: var(--secondary);
+    transform: translateX(3px);
+    text-decoration: none;
+}
+
+
+/* 8. LOGIN BUTTON ANIMATION */
+
+.login-button {
+    position: relative;
+    overflow: hidden;
+    transition: 0.35s ease;
+}
+
+.login-button:hover {
+    background: var(--dark-blue);
+    transform: translateY(-4px);
+    box-shadow: 0 10px 25px #3367A145;
+}
+
+.login-button:active {
+    transform: scale(0.97);
+}
+
+.login-button span {
+    display: inline-block;
+    transition: 0.3s ease;
+}
+
+.login-button:hover span {
+    transform: translateX(7px);
+}
+
+
+/* 9. RIGHT SIDE HEADING */
+
+.visual-copy h2 {
+    animation: welcomeAnimation 1.2s ease both;
+    animation-delay: 0.4s;
+}
+
+.visual-copy p {
+    animation: fadeUp 1.2s ease both;
+    animation-delay: 0.7s;
+}
+
+@keyframes welcomeAnimation {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+        letter-spacing: -5px;
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        letter-spacing: -2.6px;
+    }
+}
+
+
+/* 10. NETWORK ANIMATION */
+
+.network g:first-child path {
+    stroke-dasharray: 8 6;
+    animation: networkFlow 18s linear infinite;
+}
+
+@keyframes networkFlow {
+    to {
+        stroke-dashoffset: -280;
+    }
+}
+
+
+/* 11. NETWORK DOTS PULSE */
+
+.network g:last-child circle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: dotPulse 2.5s ease-in-out infinite alternate;
+}
+
+.network g:last-child circle:nth-child(even) {
+    animation-delay: 1s;
+}
+
+@keyframes dotPulse {
+    from {
+        opacity: 0.4;
+        transform: scale(0.7);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1.5);
+    }
+}
+
+
+/* 12. CHAT BUTTON */
+
+.chat {
+    transition: 0.35s ease;
+    animation: chatFloat 3s ease-in-out infinite;
+}
+
+.chat:hover {
+    transform: scale(1.15);
+    background: var(--dark-blue);
+    box-shadow: 0 8px 25px #0003;
+}
+
+@keyframes chatFloat {
+    0%, 100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-7px);
+    }
+}
+
+
+/* 13. FOOTER HOVER */
+
+.footer span {
+    transition: 0.3s ease;
+}
+
+.footer span:hover {
+    color: var(--primary);
+}
+
+
+/* 14. FORM FOCUS ANIMATION */
+
+form {
+    animation: fadeUp 1s ease both;
+    animation-delay: 0.45s;
+}
+
+.password-wrap:focus-within {
+    border-radius: 9px;
+}
+
+
+/* 15. REDUCED MOTION ACCESSIBILITY */
+
+/* ROLE PORTAL TABS */
+.role-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 22px;
+}
+
+.role-tab {
+    padding: 11px 10px;
+    border-radius: 10px;
+    border: 1px solid #d9dfdc;
+    background: var(--white);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.25s ease;
+    text-align: center;
+}
+
+.role-tab:hover {
+    border-color: var(--secondary);
+    transform: translateY(-1px);
+}
+
+.role-tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--white);
+    box-shadow: 0 6px 16px rgba(51, 103, 161, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

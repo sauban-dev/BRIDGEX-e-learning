@@ -1,0 +1,542 @@
+/* =========================
+   BRIDGEX COLOR THEME
+========================= */
+
+:root {
+    --primary: #356FA4;
+    --secondary: #69A2BB;
+    --mint: #C8DFDB;
+    --cream: #F3F0E8;
+
+    --white: #FFFFFF;
+    --dark: #18344B;
+    --text: #263B4B;
+    --muted: #71808A;
+    --border: #DCE5E7;
+}
+
+
+/* =========================
+   RESET
+========================= */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    text-decoration: none;
+}
+
+body {
+    font-family: 'Inter', sans-serif;
+    background: var(--cream);
+    color: var(--text);
+}
+
+
+/* =========================
+   NAVBAR
+========================= */
+
+/* NAVBAR */
+.navbar {
+    width: 100%;
+    height: 70px;
+    padding: 40px 9%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #ffffff;
+    font-family: 'Space Grotesk';
+}
+
+.logo {
+    font-size: 27px;
+    font-weight: 700;
+    color: #376b9b;
+}
+
+.navbar nav {
+    display: flex;
+    gap: 35px;
+}
+
+.navbar nav a {
+    color: #34546e;
+    font-size: 17px;
+    transition: 0.3s;
+    font-weight: 600;
+}
+
+.navbar nav a:hover {
+    color: #3775ac;
+}
+
+.nav-buttons {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.login,
+.join {
+    font-size: 12px;
+    padding: 8px 17px;
+    border-radius: 30px;
+}
+
+.login {
+    color: #111;
+    border: 1px solid #222;
+}
+
+.join {
+    background: #376b9b;
+    color: white;
+}
+
+/* =========================
+   MAIN SECTION
+========================= */
+
+.main-container {
+    min-height: calc(100vh - 76px);
+    padding: 55px 20px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background:
+        radial-gradient(
+            circle at top left,
+            rgba(105, 162, 187, 0.15),
+            transparent 40%
+        ),
+        var(--cream);
+}
+
+
+/* =========================
+   REGISTRATION CARD
+========================= */
+
+.register-card {
+    width: 100%;
+    max-width: 700px;
+
+    padding: 48px 52px;
+
+    background: var(--white);
+
+    border: 1px solid rgba(105, 162, 187, 0.2);
+    border-radius: 20px;
+
+    box-shadow:
+        0 12px 40px rgba(53, 111, 164, 0.08),
+        0 2px 8px rgba(0, 0, 0, 0.02);
+
+    animation: fadeUp 0.8s ease;
+
+    transition: 0.3s ease;
+}
+
+.register-card:hover {
+    box-shadow:
+        0 18px 50px rgba(53, 111, 164, 0.12);
+}
+
+
+/* =========================
+   ANIMATION
+========================= */
+
+@keyframes fadeUp {
+
+    from {
+        opacity: 0;
+        transform: translateY(25px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* =========================
+   HEADING
+========================= */
+
+.tag {
+    width: fit-content;
+
+    margin: 0 auto 15px;
+    padding: 10px 20px;
+
+    border-radius: 30px;
+
+    background: var(--mint);
+    color: var(--dark);
+
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+h1 {
+    text-align: center;
+
+    color: var(--dark);
+
+    font-size: 31px;
+    font-weight: 800;
+    letter-spacing: -1px;
+
+    margin-bottom: 12px;
+}
+
+.subtitle {
+    text-align: center;
+
+    color: var(--muted);
+
+    font-size: 14px;
+    line-height: 1.7;
+
+    margin-bottom: 36px;
+}
+
+
+/* =========================
+   FORM LABELS
+========================= */
+
+.section-label,
+.form-group label {
+    display: block;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    color: var(--dark);
+
+    margin-bottom: 11px;
+}
+
+
+/* =========================
+   STUDENT / INSTRUCTOR
+========================= */
+
+.role-selection {
+    display: flex;
+    gap: 12px;
+
+    margin-bottom: 32px;
+}
+
+.role-option {
+    flex: 1;
+    cursor: pointer;
+}
+
+.role-option input {
+    display: none;
+}
+
+.role-option span {
+    display: block;
+
+    padding: 15px;
+
+    text-align: center;
+
+    border-radius: 11px;
+
+    background: #EDF4F5;
+    color: var(--dark);
+
+    border: 1px solid transparent;
+
+    font-weight: 600;
+
+    transition: 0.3s ease;
+}
+
+.role-option:hover span {
+    border-color: var(--secondary);
+    transform: translateY(-2px);
+}
+
+.role-option input:checked + span {
+    background: var(--primary);
+    color: white;
+
+    box-shadow:
+        0 5px 15px rgba(53, 111, 164, 0.2);
+}
+
+
+/* =========================
+   INPUT FIELDS
+========================= */
+
+.form-group {
+    flex: 1;
+    min-width: 0;
+
+    margin-bottom: 23px;
+}
+
+.form-group input {
+    width: 100%;
+    height: 53px;
+
+    padding: 0 16px;
+
+    border: 1.5px solid var(--border);
+    border-radius: 11px;
+
+    background: #FCFDFD;
+
+    outline: none;
+
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--dark);
+
+    transition: 0.3s ease;
+}
+
+.form-group input::placeholder {
+    color: #9AA7AD;
+}
+
+.form-group input:hover {
+    border-color: var(--secondary);
+}
+
+.form-group input:focus {
+    border-color: var(--primary);
+
+    background: white;
+
+    box-shadow:
+        0 0 0 4px rgba(53, 111, 164, 0.10);
+}
+
+
+/* =========================
+   TWO COLUMN LAYOUT
+========================= */
+
+.form-row {
+    display: flex;
+    gap: 18px;
+}
+
+
+/* =========================
+   SUBMIT BUTTON
+========================= */
+
+.submit-btn {
+    width: 100%;
+    height: 52px;
+
+    border: none;
+    border-radius: 11px;
+
+    background: linear-gradient(
+        110deg,
+        var(--primary),
+        var(--secondary)
+    );
+
+    color: white;
+
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+
+    cursor: pointer;
+
+    margin-top: 3px;
+
+    transition: 0.3s ease;
+}
+
+.submit-btn:hover {
+    background: linear-gradient(
+        110deg,
+        #285C8D,
+        #4D8FAE
+    );
+
+    transform: translateY(-3px);
+
+    box-shadow:
+        0 8px 20px rgba(53, 111, 164, 0.22);
+}
+
+.submit-btn:active {
+    transform: scale(0.98);
+}
+
+
+/* =========================
+   SIGN IN
+========================= */
+
+.signin-text {
+    text-align: center;
+
+    color: var(--muted);
+
+    font-size: 14px;
+
+    margin-top: 30px;
+}
+
+.signin-text a {
+    color: var(--primary);
+
+    font-weight: 700;
+    text-decoration: none;
+
+    transition: 0.3s ease;
+}
+
+.signin-text a:hover {
+    color: var(--secondary);
+    text-decoration: underline;
+}
+
+.portal-signin-links {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+}
+
+.portal-signin-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+}
+
+.portal-signin-pills {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.portal-pill {
+    text-decoration: none;
+    padding: 8px 14px;
+    border-radius: 30px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: #EDF4F5;
+    color: var(--dark);
+    border: 1px solid var(--border);
+    transition: 0.25s ease;
+}
+
+.portal-pill:hover {
+    background: var(--primary);
+    color: var(--white);
+    border-color: var(--primary);
+    transform: translateY(-2px);
+}
+
+
+/* =========================
+   TABLET RESPONSIVE
+========================= */
+
+@media (max-width: 768px) {
+
+    .navbar {
+        padding: 0 5%;
+    }
+
+    nav {
+        gap: 15px;
+    }
+
+    .register-card {
+        padding: 38px 30px;
+    }
+
+    h1 {
+        font-size: 27px;
+    }
+
+}
+
+
+/* =========================
+   MOBILE RESPONSIVE
+========================= */
+
+@media (max-width: 550px) {
+
+    .navbar {
+        min-height: 68px;
+        padding: 0 18px;
+    }
+
+    nav {
+        display: none;
+    }
+
+    .logo {
+        font-size: 24px;
+    }
+
+    .login-btn,
+    .join-btn {
+        padding: 9px 14px;
+        font-size: 12px;
+    }
+
+    .main-container {
+        padding: 30px 12px;
+    }
+
+    .register-card {
+        padding: 32px 20px;
+        border-radius: 15px;
+    }
+
+    h1 {
+        font-size: 23px;
+    }
+
+    .subtitle {
+        font-size: 13px;
+    }
+
+    .form-row {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .role-selection {
+        gap: 8px;
+    }
+
+    .role-option span {
+        padding: 13px 7px;
+        font-size: 13px;
+    }
+
+}
