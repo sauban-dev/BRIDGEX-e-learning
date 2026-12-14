@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # BridgeX React + Vite Frontend
 
 This folder contains the React conversion of the supplied BridgeX frontend archive.
@@ -46,3 +47,6 @@ npm run preview
 - The source archive contained `couses.js` (misspelled); it is installed as `courses.js` in the React project.
 - The source archive did not contain separate `join.js` or `login.js` files. Join form behavior beyond the native HTML form controls was therefore not available to migrate. No backend or database has been added.
 - The source dashboard scripts use demo data and local DOM interactions as supplied. Authentication/API behavior remains dependent on the original external API, which was not included in the archive.
+=======
+# BRIDGEX-e-learning
+>>>>>>> e9e927451ec1d210936301ecedbcf49e2e2213e9
