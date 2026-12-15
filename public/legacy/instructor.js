@@ -1,169 +1,21 @@
-const me = {
-    name: "Amara Nair",
-    role: "instructor"
-};
+const _auth = window.BX.auth.requireRole("instructor", "/login?role=instructor");
+
+const me = _auth ? _auth.user : { name: "Instructor", role: "instructor" };
 
 const levels = ["Beginner", "Intermediate", "Advanced"];
 
-const categories = [
+let categories = [
     "Web Development",
     "Data Science",
+    "UI/UX Design",
+    "Cloud & DevOps",
+    "Business & Strategy",
+    "AI & Machine Learning",
     "Cybersecurity",
-    "Cloud",
-    "AI & ML"
+    "Mobile Engineering"
 ];
 
-let courses = [
-    {
-        id: 1,
-        title: "Full-Stack React",
-        description: "Learn modern frontend and backend development using React.",
-        cat: "Web Development",
-        level: "Intermediate",
-        students: 148,
-        status: "published",
-        rating: 4.7
-    },
-    {
-        id: 2,
-        title: "Python for Data Analysis",
-        description: "Learn Python, Pandas and data visualization.",
-        cat: "Data Science",
-        level: "Beginner",
-        students: 212,
-        status: "published",
-        rating: 4.8
-    },
-    {
-        id: 3,
-        title: "Ethical Hacking Basics",
-        description: "Introduction to cybersecurity and ethical hacking.",
-        cat: "Cybersecurity",
-        level: "Beginner",
-        students: 96,
-        status: "published",
-        rating: 4.5
-    },
-    {
-        id: 4,
-        title: "AWS Cloud Practitioner",
-        description: "Understand cloud computing and AWS fundamentals.",
-        cat: "Cloud",
-        level: "Beginner",
-        students: 131,
-        status: "published",
-        rating: 4.6
-    },
-    {
-        id: 5,
-        title: "Machine Learning in Practice",
-        description: "Explore machine learning concepts and practical projects.",
-        cat: "AI & ML",
-        level: "Advanced",
-        students: 74,
-        status: "pending",
-        rating: 0
-    },
-    {
-        id: 6,
-        title: "Docker and Kubernetes",
-        description: "Learn containerization and deployment.",
-        cat: "Cloud",
-        level: "Intermediate",
-        students: 0,
-        status: "draft",
-        rating: 0
-    }
-];
-
-const studentNames = [
-    "Riya Menon",
-    "Arjun Das",
-    "Fatima Noor",
-    "Liam Chen",
-    "Sana Iqbal",
-    "Noah Park",
-    "Meera Pillai",
-    "Omar Haddad",
-    "Lucia Rossi",
-    "Dev Patel",
-    "Hana Sato",
-    "Zoe Adams"
-];
-
-const students = studentNames.map((name, index) => ({
-    id: index + 1,
-    name,
-    email: name.toLowerCase().replace(" ", ".") + "@mail.com",
-    course: courses[index % 5].title,
-    date: `2026-0${1 + index % 9}-${10 + index}`,
-    progress: [100, 64, 88, 12, 100, 45, 73, 100, 30, 91, 55, 100][index],
-    score: [92, 71, 85, 48, 96, 62, 78, 89, 54, 83, 67, 94][index]
-}));
-
-let reviews = [
-    {
-        stars: 5,
-        student: "Riya Menon",
-        course: courses[0].title,
-        text: "Clear lessons and great projects."
-    },
-    {
-        stars: 4,
-        student: "Liam Chen",
-        course: courses[1].title,
-        text: "Pacing is good; wanted more datasets."
-    },
-    {
-        stars: 5,
-        student: "Fatima Noor",
-        course: courses[2].title,
-        text: "Labs felt like real work."
-    },
-    {
-        stars: 3,
-        student: "Omar Haddad",
-        course: courses[3].title,
-        text: "Needs more practice exercises."
-    },
-    {
-        stars: 5,
-        student: "Hana Sato",
-        course: courses[1].title,
-        text: "Best data course I have taken."
-    }
-];
-
-let quizzes = [
-    {
-        id: 1,
-        title: "React Fundamentals Check",
-        course: courses[0].title,
-        pass: 60,
-        questions: [
-            {
-                q: "Which hook stores state?",
-                o: ["useState", "useRef", "useMemo", "useId"],
-                a: 0,
-                m: 5
-            }
-        ]
-    },
-    {
-        id: 2,
-        title: "Pandas Midterm",
-        course: courses[1].title,
-        pass: 70,
-        questions: [
-            {
-                q: "Method to drop null rows?",
-                o: ["dropna", "fillna", "isna", "drop"],
-                a: 0,
-                m: 5
-            }
-        ]
-    }
-];
+let courses = [];
 
 let charts = [];
 
@@ -173,48 +25,35 @@ const $ = selector => document.querySelector(selector);
 
 const $$ = selector => [...document.querySelectorAll(selector)];
 
-const wait = value => new Promise(resolve => {
-    setTimeout(() => resolve(value), 150);
-});
+const opts = { redirectOnAuth: "/login?role=instructor" };
 
 const api = {
-    getCourses: () => wait(courses),
-
-    getStudents: () => wait(students),
-
-    getReviews: () => wait(reviews),
-
-    getQuizzes: () => wait(quizzes),
-
-    saveCourse: course => {
-        const newCourse = {
-            id: Date.now(),
-            students: 0,
-            rating: 0,
-            ...course
-        };
-
-        courses.push(newCourse);
-
-        return wait(newCourse);
+    getCourses: async () => {
+        courses = await window.BX.api("GET", "/instructor/courses", undefined, opts);
+        return courses;
     },
 
-    deleteCourse: id => {
-        courses = courses.filter(course => course.id !== Number(id));
+    getStudents: () => window.BX.api("GET", "/instructor/students", undefined, opts),
 
-        return wait(true);
-    },
+    getReviews: () => window.BX.api("GET", "/instructor/reviews", undefined, opts),
 
-    saveQuiz: quiz => {
-        const newQuiz = {
-            id: Date.now(),
-            ...quiz
-        };
+    getQuizzes: () => window.BX.api("GET", "/instructor/quizzes", undefined, opts),
 
-        quizzes.push(newQuiz);
+    saveCourse: course => window.BX.api("POST", "/instructor/courses", course, opts),
 
-        return wait(newQuiz);
-    }
+    deleteCourse: id => window.BX.api("DELETE", "/instructor/courses/" + encodeURIComponent(id), undefined, opts),
+
+    saveQuiz: quiz => window.BX.api("POST", "/instructor/quizzes", quiz, opts),
+
+    getAnalytics: () => window.BX.api("GET", "/instructor/analytics", undefined, opts),
+
+    saveProfile: data => window.BX.api("PUT", "/instructor/profile", data, opts),
+
+    getSettings: () => window.BX.api("GET", "/instructor/settings", undefined, opts),
+
+    saveSettings: data => window.BX.api("PUT", "/instructor/settings", data, opts),
+
+    getCategories: () => window.BX.api("GET", "/categories", undefined, { skipAuth: true })
 };
 
 function escapeHTML(value) {
@@ -602,6 +441,13 @@ const pages = {
     },
 
     async create() {
+        try {
+            const catList = await api.getCategories();
+            if (Array.isArray(catList) && catList.length) {
+                categories = catList.map(c => c.name);
+            }
+        } catch {}
+
         $("#app").innerHTML = `
             <form id="courseForm">
 
@@ -809,9 +655,10 @@ const pages = {
     },
 
     async quizzes() {
-        const [quizData, courseData] = await Promise.all([
+        const [quizData, courseData, studentData] = await Promise.all([
             api.getQuizzes(),
-            api.getCourses()
+            api.getCourses(),
+            api.getStudents()
         ]);
 
         currentQuizQuestions = [];
@@ -915,7 +762,7 @@ const pages = {
                         </thead>
 
                         <tbody>
-                            ${students.map(student => `
+                            ${studentData.map(student => `
                                 <tr>
                                     <td>${escapeHTML(student.name)}</td>
                                     <td>${escapeHTML(student.course)}</td>
@@ -933,6 +780,8 @@ const pages = {
     },
 
     async performance() {
+        const an = await api.getAnalytics();
+
         $("#app").innerHTML = `
             <div class="grid2">
                 <div class="card">
@@ -975,10 +824,10 @@ const pages = {
         createChart("#enrollmentChart", {
             type: "line",
             data: {
-                labels: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+                labels: an.enrollments.labels,
                 datasets: [{
                     label: "Enrollments",
-                    data: [34, 52, 81, 96, 120, 88],
+                    data: an.enrollments.data,
                     borderColor: "#3368A0",
                     backgroundColor: "rgba(102,163,191,0.2)",
                     fill: true,
@@ -990,10 +839,10 @@ const pages = {
         createChart("#completionChart", {
             type: "bar",
             data: {
-                labels: courses.slice(0, 5).map(course => course.title),
+                labels: an.completion.labels,
                 datasets: [{
                     label: "Completion (%)",
-                    data: [62, 71, 48, 66, 80],
+                    data: an.completion.data,
                     backgroundColor: "#3368A0"
                 }]
             }
@@ -1002,10 +851,10 @@ const pages = {
         createChart("#quizChart", {
             type: "bar",
             data: {
-                labels: ["React", "Python", "Security", "Cloud", "AI"],
+                labels: an.quiz.labels,
                 datasets: [{
                     label: "Average Score",
-                    data: [78, 84, 69, 75, 88],
+                    data: an.quiz.data,
                     backgroundColor: "#66A3BF"
                 }]
             }
@@ -1014,10 +863,10 @@ const pages = {
         createChart("#activityChart", {
             type: "bar",
             data: {
-                labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+                labels: an.activity.labels,
                 datasets: [{
-                    label: "Learning Hours",
-                    data: [42, 55, 61, 48, 39, 70, 52],
+                    label: "Learning Activity",
+                    data: an.activity.data,
                     backgroundColor: "#3368A0"
                 }]
             }
@@ -1026,9 +875,9 @@ const pages = {
         createChart("#ratingChart", {
             type: "doughnut",
             data: {
-                labels: ["5 Stars", "4 Stars", "3 Stars", "2 Stars", "1 Star"],
+                labels: an.ratings.labels,
                 datasets: [{
-                    data: [58, 27, 9, 4, 2],
+                    data: an.ratings.data,
                     backgroundColor: [
                         "#3368A0",
                         "#66A3BF",
@@ -1158,22 +1007,24 @@ const pages = {
     },
 
     async settings() {
+        const prefs = await api.getSettings();
+
         $("#app").innerHTML = `
             <div class="card">
                 <h3>Account Settings</h3>
 
                 <label class="setting-option">
-                    <input type="checkbox" id="reviewNotifications" checked>
+                    <input type="checkbox" id="reviewNotifications" ${prefs.reviewNotifications ? "checked" : ""}>
                     Email me about new reviews
                 </label>
 
                 <label class="setting-option">
-                    <input type="checkbox" id="approvalNotifications" checked>
+                    <input type="checkbox" id="approvalNotifications" ${prefs.approvalNotifications ? "checked" : ""}>
                     Email me about course approval
                 </label>
 
                 <label class="setting-option">
-                    <input type="checkbox" id="studentNotifications" checked>
+                    <input type="checkbox" id="studentNotifications" ${prefs.studentNotifications ? "checked" : ""}>
                     Email me about new student enrollments
                 </label>
 
@@ -1518,7 +1369,7 @@ document.addEventListener("click", async event => {
         }
 
         else if (action === "view") {
-            const course = courses.find(item => item.id === Number(id));
+            const course = courses.find(item => String(item.id) === String(id));
 
             if (!course) return;
 
@@ -1551,7 +1402,9 @@ document.addEventListener("click", async event => {
                 return;
             }
 
-            me.name = name;
+            const updated = await api.saveProfile({ name });
+            me.name = updated.name;
+            localStorage.setItem("user", JSON.stringify(me));
 
             $("#uName").textContent = me.name;
             $("#uAv").textContent = initials(me.name);
@@ -1562,6 +1415,12 @@ document.addEventListener("click", async event => {
         }
 
         else if (action === "save-settings") {
+            await api.saveSettings({
+                reviewNotifications: Boolean($("#reviewNotifications")?.checked),
+                approvalNotifications: Boolean($("#approvalNotifications")?.checked),
+                studentNotifications: Boolean($("#studentNotifications")?.checked)
+            });
+
             toast("Settings saved successfully.");
         }
 
@@ -1569,7 +1428,8 @@ document.addEventListener("click", async event => {
             const confirmed = await ask("Are you sure you want to log out?");
 
             if (confirmed) {
-                window.location.href = "../index.html";
+                window.BX.auth.clearAuth();
+                window.location.href = "/login?role=instructor";
             }
         }
 
@@ -1607,7 +1467,7 @@ document.addEventListener("click", event => {
     }
 });
 
-const globalSearch = $('[data-filter="q"]');
+const globalSearch = $("#globalSearch") || $('[data-filter="q"]');
 
 if (globalSearch) {
     globalSearch.addEventListener("input", event => {
@@ -1639,4 +1499,6 @@ $("#today").textContent = new Date().toLocaleDateString("en-IN", {
 
 window.addEventListener("hashchange", route);
 
-route();
+if (_auth) {
+    route();
+}

@@ -6,14 +6,21 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server": "npm --prefix backend run dev",
+    "server:start": "npm --prefix backend run start",
+    "server:seed": "npm --prefix backend run seed",
+    "server:test": "npm --prefix backend test"
   },
   "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
+    "gsap": "^3.15.1",
     "react": "latest",
     "react-dom": "latest",
-    "react-router-dom": "latest"
-  },
-  "devDependencies": {}
+    "react-router-dom": "latest",
+    "three": "^0.187.0",
+    "vite": "latest"
+  }
 }

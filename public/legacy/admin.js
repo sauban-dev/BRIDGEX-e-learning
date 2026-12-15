@@ -6,9 +6,9 @@ const CONFIG = {
     baseUrl: "/api",
     tokenKey: "token",
     userKey: "user",
-    signinUrl: "signin.html",
+    signinUrl: "/login?role=admin",
     requiredRole: "admin",
-    allowDemo: true
+    allowDemo: false
 };
 
 const token = localStorage.getItem(CONFIG.tokenKey);

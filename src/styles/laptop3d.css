@@ -1,0 +1,57 @@
+
+.laptop3d-section {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  min-height: 650px;
+  overflow: hidden;
+  background: #050505;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+.laptop3d-heading {
+  position: absolute;
+  top: 9%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.laptop3d-heading span {
+  color: #ff7518;
+  font-size: 12px;
+  letter-spacing: 4px;
+}
+
+.laptop3d-heading h2 {
+  color: white;
+  font-size: clamp(25px, 4vw, 48px);
+  margin-top: 15px;
+}
+
+.laptop3d-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.laptop3d-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 768px) {
+  .laptop3d-section {
+    min-height: 500px;
+  }
+
+  .laptop3d-heading {
+    top: 12%;
+    padding: 0 15px;
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "bridgex-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Production-grade Express + MongoDB backend for BridgeX e-learning platform",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "seed": "node src/seeds/seed.js",
+    "lint": "eslint src tests",
+    "format": "prettier --check \"src/**/*.js\" \"tests/**/*.js\"",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+  },
+  "dependencies": {
+    "bcryptjs": "2.4.3",
+    "compression": "1.7.5",
+    "cors": "2.8.5",
+    "dotenv": "16.4.7",
+    "express": "4.21.2",
+    "express-mongo-sanitize": "2.2.0",
+    "express-rate-limit": "7.5.0",
+    "helmet": "8.0.0",
+    "hpp": "0.2.3",
+    "jsonwebtoken": "9.0.2",
+    "mongoose": "8.9.5",
+    "morgan": "1.10.0",
+    "pino": "9.6.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.20.0",
+    "eslint": "9.20.0",
+    "globals": "15.15.0",
+    "jest": "29.7.0",
+    "mongodb-memory-server": "10.1.4",
+    "prettier": "3.5.1",
+    "supertest": "7.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import pageStyles from "../../styles/join.css?url";
 import PageStyles from "../../components/PageStyles.jsx";
+import FormSubmit from "../../components/FormSubmit.jsx";
 
 
 export default function Join() {
@@ -100,6 +101,7 @@ export default function Join() {
 </main>
 
 
+      <FormSubmit mode="join" />
     </>
   );
 }
