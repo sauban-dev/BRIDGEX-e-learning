@@ -1,28 +1,46 @@
-
 /* ==============================
-   STUDENT INFORMATION
+   STUDENT INFORMATION & AUTH
 ============================== */
 
-const studentName = "Student Name";
+const _auth = window.BX.auth.requireRole("student", "/login?role=student");
+const reqOpts = { redirectOnAuth: "/login?role=student" };
 
-const initials = studentName
-    .split(" ")
-    .map(w => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+let studentUser = _auth ? _auth.user : { name: "Student", email: "", role: "student" };
 
-document.querySelectorAll("[data-name]").forEach(e => {
-    e.textContent = studentName;
-});
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[ch]);
+}
 
-document.querySelectorAll("[data-first]").forEach(e => {
-    e.textContent = studentName.split(" ")[0];
-});
+function paintStudentIdentity(name) {
+    const safeName = name || "Student";
+    const initials = safeName
+        .split(" ")
+        .filter(Boolean)
+        .map(w => w[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase() || "ST";
 
-document.querySelectorAll("[data-initials]").forEach(e => {
-    e.textContent = initials;
-});
+    document.querySelectorAll("[data-name]").forEach(e => {
+        e.textContent = safeName;
+    });
+
+    document.querySelectorAll("[data-first]").forEach(e => {
+        e.textContent = safeName.split(" ")[0];
+    });
+
+    document.querySelectorAll("[data-initials]").forEach(e => {
+        e.textContent = initials;
+    });
+}
+
+paintStudentIdentity(studentUser.name);
 
 document.getElementById("today").textContent =
     new Date().toLocaleDateString(undefined, {
@@ -30,6 +48,12 @@ document.getElementById("today").textContent =
         day: "numeric",
         month: "long"
     });
+
+document.querySelectorAll('.logout, #profMenu a[href="/login"]').forEach(link => {
+    link.addEventListener("click", () => {
+        window.BX.auth.clearAuth();
+    });
+});
 
 
 /* ==============================
@@ -106,35 +130,6 @@ document.addEventListener("keydown", e => {
 
 
 /* ==============================
-   WEEKLY LEARNING ACTIVITY
-============================== */
-
-const week = [
-    ["Mon", 1.5],
-    ["Tue", 2],
-    ["Wed", 0.5],
-    ["Thu", 2.5],
-    ["Fri", 1],
-    ["Sat", 1.5],
-    ["Sun", 0.5]
-];
-
-const todayIdx = (new Date().getDay() + 6) % 7;
-
-document.querySelectorAll(".chart").forEach(c => {
-    week.forEach(([d, h], i) => {
-        c.insertAdjacentHTML(
-            "beforeend",
-            `<div class="${i === todayIdx ? "today" : ""}" title="${h} hours">
-                <i data-h="${h / 2.5 * 100}"></i>
-                ${d}
-            </div>`
-        );
-    });
-});
-
-
-/* ==============================
    TOAST NOTIFICATION
 ============================== */
 
@@ -153,7 +148,7 @@ function toast(msg) {
 
 
 /* ==============================
-   COURSE COLORS
+   COURSE COLORS & STATE
 ============================== */
 
 const colors = [
@@ -163,63 +158,364 @@ const colors = [
     "linear-gradient(135deg,#4f9a93,#8fbfb7)"
 ];
 
+let overview = {
+    coursesEnrolled: 0,
+    quizzesCompleted: 0,
+    certificatesEarned: 0,
+    streakDays: 0,
+    totalStudyHours: 0,
+    lessonsCompleted: 0,
+    avgQuizScore: 0,
+    weekly: [
+        { day: "Mon", hours: 0 },
+        { day: "Tue", hours: 0 },
+        { day: "Wed", hours: 0 },
+        { day: "Thu", hours: 0 },
+        { day: "Fri", hours: 0 },
+        { day: "Sat", hours: 0 },
+        { day: "Sun", hours: 0 }
+    ]
+};
 
-/* ==============================
-   MY ENROLLED COURSES
-============================== */
-
-const myCourses = [
-    {
-        t: "Python Foundations",
-        p: 64,
-        next: "Lesson 8: Functions and scope",
-        tag: "</>"
-    },
-    {
-        t: "Web Development Basics",
-        p: 38,
-        next: "Lesson 4: CSS layout with Flexbox",
-        tag: "WEB"
-    },
-    {
-        t: "Machine Learning Essentials",
-        p: 12,
-        next: "Lesson 2: What is a model?",
-        tag: "AI"
-    },
-    {
-        t: "Intro to Data Analysis",
-        p: 100,
-        next: "Completed 4 Nov 2026",
-        tag: "DATA"
-    }
-];
-
-
-/* ==============================
-   COURSE CATALOG
-============================== */
-
-const catalog = [
-    ["Python Foundations", "Programming", "Beginner", 12],
-    ["Web Development Basics", "Web", "Beginner", 10],
-    ["Intro to Data Analysis", "Data", "Beginner", 8],
-    ["Machine Learning Essentials", "AI", "Intermediate", 14],
-    ["JavaScript in Practice", "Web", "Intermediate", 12],
-    ["React for Beginners", "Web", "Intermediate", 9],
-    ["SQL and Databases", "Data", "Beginner", 7],
-    ["Cybersecurity Basics", "Security", "Beginner", 8],
-    ["Data Visualization", "Data", "Intermediate", 6],
-    ["Git and GitHub", "Programming", "Beginner", 5],
-    ["Intro to Cloud Computing", "Cloud", "Beginner", 8],
-    ["Deep Learning Fundamentals", "AI", "Advanced", 16]
-];
-
-const enrolled = new Set(myCourses.map(c => c.t));
+let myCourses = [];
+let catalog = [];
+let quizzesList = [];
+let certificatesList = [];
+let profileData = null;
+let settingsData = null;
 
 let cat = "All";
 let q = "";
 let tab = "progress";
+
+
+/* ==============================
+   HYDRATION HELPERS
+============================== */
+
+function renderCharts() {
+    const week = overview.weekly || [];
+    const maxHours = Math.max(2.5, ...week.map(w => w.hours || 0));
+    const todayIdx = (new Date().getDay() + 6) % 7;
+
+    document.querySelectorAll(".chart").forEach(c => {
+        c.innerHTML = "";
+        week.forEach((entry, i) => {
+            const pct = maxHours > 0 ? Math.round(((entry.hours || 0) / maxHours) * 100) : 0;
+            c.insertAdjacentHTML(
+                "beforeend",
+                `<div class="${i === todayIdx ? "today" : ""}" title="${entry.hours} hours">
+                    <i data-h="${pct}"></i>
+                    ${esc(entry.day)}
+                </div>`
+            );
+        });
+    });
+
+    const totalWeekly = week.reduce((sum, w) => sum + (w.hours || 0), 0);
+    const note = document.querySelector("#view-dashboard .empty-note");
+    if (note) {
+        note.innerHTML = `<b style="color:var(--primary)">${totalWeekly.toFixed(1)} hours</b> logged this week.`;
+    }
+}
+
+function hydrateDashboard() {
+    const statEls = document.querySelectorAll("#view-dashboard .stats .stat b[data-count]");
+    const counts = [
+        overview.coursesEnrolled || 0,
+        overview.quizzesCompleted || 0,
+        overview.certificatesEarned || 0,
+        overview.streakDays || 0
+    ];
+    statEls.forEach((el, idx) => {
+        el.dataset.count = String(counts[idx] ?? 0);
+        el.textContent = String(counts[idx] ?? 0);
+    });
+
+    const resumeCard = document.querySelector("#view-dashboard .resume");
+    if (resumeCard) {
+        const nextCourse = myCourses.find(c => c.progress < 100) || myCourses[0];
+        const h3 = resumeCard.querySelector("h3");
+        const tag = resumeCard.querySelector(".tag");
+        const pctBold = resumeCard.querySelector(".meta b");
+        const barFill = resumeCard.querySelector(".bar i");
+        const link = resumeCard.querySelector("a.link");
+        if (nextCourse) {
+            if (h3) h3.textContent = nextCourse.title;
+            if (tag) tag.textContent = nextCourse.next;
+            if (pctBold) pctBold.textContent = `${nextCourse.progress}%`;
+            if (barFill) {
+                barFill.dataset.w = String(nextCourse.progress);
+                barFill.style.width = `${nextCourse.progress}%`;
+            }
+            if (link) {
+                link.href = "#learning";
+                link.textContent = "Open lesson";
+            }
+        } else {
+            if (h3) h3.textContent = "No courses started yet";
+            if (tag) tag.textContent = "Browse catalog to enroll";
+            if (pctBold) pctBold.textContent = "0%";
+            if (barFill) {
+                barFill.dataset.w = "0";
+                barFill.style.width = "0%";
+            }
+            if (link) {
+                link.href = "#explore";
+                link.textContent = "Explore courses";
+            }
+        }
+    }
+
+    const dashCourses = document.querySelector("#view-dashboard .courses");
+    if (dashCourses) {
+        dashCourses.innerHTML = myCourses.length
+            ? myCourses.slice(0, 4).map((c, i) => `
+                <article class="course">
+                    <div class="thumb" style="background:${colors[i % 4]}">${esc(c.tag)}</div>
+                    <h4>${esc(c.title)}</h4>
+                    <small>${c.modules || 0} modules</small>
+                    <div class="bar"><i data-w="${c.progress}"></i></div>
+                    <span class="pct">${c.progress === 100 ? "Completed" : c.progress + "% complete"}</span>
+                </article>
+            `).join("")
+            : `<div class="empty" style="grid-column:1/-1"><b>No enrolled courses</b>Visit Explore Courses to enroll.</div>`;
+    }
+
+    const dashLists = document.querySelectorAll("#view-dashboard > .grid2");
+    if (dashLists[1]) {
+        const cards = dashLists[1].querySelectorAll(".card");
+        const quizListEl = cards[0]?.querySelector(".list");
+        if (quizListEl) {
+            quizListEl.innerHTML = quizzesList.length
+                ? quizzesList.slice(0, 3).map(qz => `
+                    <div class="row">
+                        <span class="ic"><svg class="i"><use href="#quiz"></use></svg></span>
+                        <div><b>${esc(qz.title)}</b><small>${esc(qz.course)}, ${qz.questions.length} questions</small></div>
+                        <span class="end">${qz.attempted ? `${qz.bestScore}%` : "Available"}</span>
+                    </div>
+                `).join("")
+                : `<div class="empty"><b>No quizzes available</b>Enroll in a course with quizzes to see them here.</div>`;
+        }
+    }
+
+    const dashCertList = document.querySelector("#view-dashboard > section.card:last-child .list");
+    if (dashCertList) {
+        const validCerts = certificatesList.filter(c => c.status === "valid");
+        dashCertList.innerHTML = validCerts.length
+            ? validCerts.slice(0, 3).map(c => `
+                <div class="row">
+                    <span class="ic"><svg class="i"><use href="#cert"></use></svg></span>
+                    <div><b>${esc(c.course)}</b><small>Issued ${new Date(c.issuedAt).toLocaleDateString()} (${esc(c.certId)})</small></div>
+                    <a class="btn btn-primary end" style="padding:8px 18px;color:#fff" href="#certificates">View</a>
+                </div>
+            `).join("")
+            : `<div class="empty"><b>No certificates yet</b>Complete an enrolled course to earn your first certificate.</div>`;
+    }
+
+    const resumeBtn = document.querySelector("#view-dashboard .welcome .btn-light");
+    if (resumeBtn) {
+        resumeBtn.onclick = () => {
+            location.hash = myCourses.length ? "learning" : "explore";
+        };
+    }
+
+    renderCharts();
+}
+
+function hydrateQuizzes() {
+    const view = document.getElementById("view-quizzes");
+    if (!view) return;
+
+    const cards = view.querySelectorAll(".grid2 .card");
+    const upcomingCard = cards[0];
+    const summaryCard = cards[1];
+
+    if (upcomingCard) {
+        const sub = upcomingCard.querySelector(".sub");
+        const list = upcomingCard.querySelector(".list");
+        if (sub) sub.textContent = `${quizzesList.length} quiz${quizzesList.length === 1 ? "" : "zes"} available.`;
+        if (list) {
+            list.innerHTML = quizzesList.length
+                ? quizzesList.map(qz => `
+                    <div class="row">
+                        <span class="ic"><svg class="i"><use href="#quiz"></use></svg></span>
+                        <div><b>${esc(qz.title)}</b><small>${esc(qz.course)}, ${qz.questions.length} questions, pass ${qz.passScore}%</small></div>
+                        <button class="btn btn-primary btn-sm end" data-quiz-start="${esc(qz.id)}">${qz.attempted ? "Retake" : "Start quiz"}</button>
+                    </div>
+                `).join("")
+                : `<div class="empty"><b>No quizzes available</b>Enroll in a course with a quiz to get started.</div>`;
+        }
+    }
+
+    const attempted = quizzesList.filter(qz => qz.attempted && qz.bestScore !== null);
+
+    if (summaryCard) {
+        const sub = summaryCard.querySelector(".sub");
+        const rows = summaryCard.querySelectorAll(".list .row .end");
+        if (sub) sub.textContent = `Across ${overview.quizzesCompleted || 0} completed attempts.`;
+        const avg = overview.avgQuizScore || 0;
+        const best = attempted.length ? Math.max(...attempted.map(a => a.bestScore)) : 0;
+        const passed = attempted.filter(a => a.bestScore >= a.passScore).length;
+        const passRate = attempted.length ? Math.round((passed / attempted.length) * 100) : 0;
+
+        if (rows[0]) rows[0].textContent = `${avg}%`;
+        if (rows[1]) rows[1].textContent = `${best}%`;
+        if (rows[2]) rows[2].textContent = `${passRate}%`;
+    }
+
+    const completedCard = view.querySelectorAll(":scope > .card")[0];
+    if (completedCard) {
+        const list = completedCard.querySelector(".list");
+        if (list) {
+            list.innerHTML = attempted.length
+                ? attempted.map(qz => `
+                    <div class="row">
+                        <span class="score" style="--p:${qz.bestScore}"><span>${qz.bestScore}</span></span>
+                        <div><b>${esc(qz.title)}</b><small>${esc(qz.course)}${qz.lastAttemptAt ? `, ${new Date(qz.lastAttemptAt).toLocaleDateString()}` : ""}</small></div>
+                        <button class="btn btn-line btn-sm end" data-quiz-start="${esc(qz.id)}">Retake</button>
+                    </div>
+                `).join("")
+                : `<div class="empty"><b>No completed quizzes</b>Start a quiz above to see your score here.</div>`;
+        }
+    }
+}
+
+function hydrateCertificates() {
+    const container = document.querySelector("#view-certificates .certs");
+    if (!container) return;
+
+    const earnedCards = certificatesList.map(c => `
+        <article class="cert">
+            <span class="seal"><svg class="i"><use href="#cert"></use></svg></span>
+            <h3>${esc(c.course)}</h3>
+            <small>Issued ${new Date(c.issuedAt).toLocaleDateString()} (${esc(c.status)})</small>
+            <small class="id">Credential ID ${esc(c.certId)}</small>
+            <button class="btn btn-primary btn-sm" data-cert-download="${esc(c.certId)}">Download PDF</button>
+        </article>
+    `);
+
+    const pendingCards = myCourses
+        .filter(c => c.progress < 100)
+        .map(c => `
+            <article class="cert pending">
+                <span class="seal"><svg class="i"><use href="#clock"></use></svg></span>
+                <h3>${esc(c.title)}</h3>
+                <small>${c.progress}% complete. Finish the course to earn this certificate.</small>
+                <small class="id">&nbsp;</small>
+                <a class="btn btn-line btn-sm" href="#learning">Continue course</a>
+            </article>
+        `);
+
+    const html = earnedCards.concat(pendingCards).join("");
+    container.innerHTML = html || `<div class="card empty" style="grid-column:1/-1"><b>No certificates yet</b>Enroll and complete a course to earn a certificate.</div>`;
+}
+
+function hydrateProgress() {
+    const view = document.getElementById("view-progress");
+    if (!view) return;
+
+    const stats = view.querySelectorAll(".stats .stat b");
+    if (stats[0]) stats[0].textContent = `${overview.totalStudyHours || 0}h`;
+    if (stats[1]) stats[1].textContent = String(overview.lessonsCompleted || 0);
+    if (stats[2]) stats[2].textContent = `${overview.avgQuizScore || 0}%`;
+    if (stats[3]) stats[3].textContent = String(overview.streakDays || 0);
+
+    const completionCard = view.querySelectorAll(".grid2 .card")[1];
+    if (completionCard) {
+        const head = `<h2>Course completion</h2><p class="sub">How far along each course is.</p>`;
+        const skills = myCourses.length
+            ? myCourses.map(c => `
+                <div class="skill">
+                    <span>${esc(c.title)}</span>
+                    <div class="bar"><i data-w="${c.progress}"></i></div>
+                    <b>${c.progress}%</b>
+                </div>
+            `).join("")
+            : `<p class="sub">No enrolled courses yet.</p>`;
+        completionCard.innerHTML = head + skills;
+    }
+}
+
+function hydrateProfile() {
+    const view = document.getElementById("view-profile");
+    if (!view || !profileData) return;
+
+    paintStudentIdentity(profileData.name);
+
+    const infoValues = view.querySelectorAll(".info > div");
+    if (infoValues[1]) {
+        infoValues[1].innerHTML = `<small>Email</small>${esc(profileData.email)}`;
+    }
+    if (infoValues[2]) {
+        infoValues[2].innerHTML = `<small>Phone</small>${esc(profileData.phone || "Not set")}`;
+    }
+    if (infoValues[3] && profileData.createdAt) {
+        const since = new Date(profileData.createdAt).toLocaleDateString(undefined, {
+            month: "long",
+            year: "numeric"
+        });
+        infoValues[3].innerHTML = `<small>Member since</small>${esc(since)}`;
+    }
+
+    const editBtn = view.querySelector(".profile-top button");
+    if (editBtn) {
+        editBtn.onclick = async () => {
+            const nextName = window.prompt("Update your full name:", profileData.name);
+            if (!nextName || nextName.trim().length < 2) return;
+            try {
+                const updated = await window.BX.api(
+                    "PUT",
+                    "/student/profile",
+                    { name: nextName.trim() },
+                    reqOpts
+                );
+                profileData = updated;
+                studentUser.name = updated.name;
+                localStorage.setItem("user", JSON.stringify(studentUser));
+                paintStudentIdentity(updated.name);
+                toast("Profile updated.");
+            } catch (err) {
+                toast(err.message || "Unable to update profile.");
+            }
+        };
+    }
+}
+
+function hydrateSettings() {
+    const view = document.getElementById("view-settings");
+    if (!view || !settingsData) return;
+
+    const keys = [
+        "lessonReminders",
+        "quizDueDates",
+        "newCourseAnnouncements",
+        "showAchievements"
+    ];
+    const boxes = [...view.querySelectorAll('.setrow input[type="checkbox"]')];
+    boxes.forEach((box, idx) => {
+        const key = keys[idx];
+        if (key) {
+            box.checked = Boolean(settingsData[key]);
+        }
+    });
+
+    const saveBtn = view.querySelector("button.btn-primary");
+    if (saveBtn) {
+        saveBtn.onclick = async () => {
+            const payload = {};
+            keys.forEach((key, idx) => {
+                payload[key] = Boolean(boxes[idx]?.checked);
+            });
+            try {
+                settingsData = await window.BX.api("PUT", "/student/settings", payload, reqOpts);
+                toast("Settings saved.");
+            } catch (err) {
+                toast(err.message || "Unable to save settings.");
+            }
+        };
+    }
+}
 
 
 /* ==============================
@@ -228,7 +524,7 @@ let tab = "progress";
 
 function renderLearning() {
     const list = myCourses.filter(c =>
-        tab === "done" ? c.p === 100 : c.p < 100
+        tab === "done" ? c.progress === 100 : c.progress < 100
     );
 
     document.getElementById("learnList").innerHTML =
@@ -237,32 +533,31 @@ function renderLearning() {
                 <div class="card lcard">
 
                     <div class="thumb" style="background:${colors[i % 4]}">
-                        ${c.tag}
+                        ${esc(c.tag)}
                     </div>
 
                     <div>
-                        <h3>${c.t}</h3>
+                        <h3>${esc(c.title)}</h3>
 
                         <small style="color:var(--muted)">
-                            ${c.next}
+                            ${esc(c.next)}
                         </small>
 
                         <div class="bar">
-                            <i data-w="${c.p}"></i>
+                            <i data-w="${c.progress}"></i>
                         </div>
 
                         <span class="pct">
-                            ${c.p === 100 ? "Completed" : c.p + "% complete"}
+                            ${c.progress === 100 ? "Completed" : c.progress + "% complete"}
                         </span>
                     </div>
 
                     <button
-                        class="btn btn-sm ${c.p === 100 ? "btn-line" : "btn-primary"}"
-                        onclick="${c.p === 100
-                            ? "location.hash='certificates'"
-                            : "toast('Opening lesson...')"}">
+                        class="btn btn-sm ${c.progress === 100 ? "btn-line" : "btn-primary"}"
+                        data-learn-id="${esc(c.id)}"
+                        data-learn-progress="${c.progress}">
 
-                        ${c.p === 100 ? "View certificate" : "Continue"}
+                        ${c.progress === 100 ? "View certificate" : "Continue"}
 
                     </button>
 
@@ -270,8 +565,8 @@ function renderLearning() {
             `).join("")
             : `
                 <div class="card empty">
-                    <b>No completed courses yet</b>
-                    Finish a course to see it here.
+                    <b>${tab === "done" ? "No completed courses yet" : "No courses in progress"}</b>
+                    ${tab === "done" ? "Finish a course to see it here." : "Explore courses to start learning."}
                 </div>
             `;
 }
@@ -282,22 +577,21 @@ function renderLearning() {
 ============================== */
 
 function renderExplore() {
-
     const cats = [
         "All",
-        ...new Set(catalog.map(c => c[1]))
+        ...new Set(catalog.map(c => c.category))
     ];
 
     document.getElementById("catChips").innerHTML =
         cats.map(c => `
-            <button class="chip ${c === cat ? "on" : ""}" data-c="${c}">
-                ${c}
+            <button class="chip ${c === cat ? "on" : ""}" data-c="${esc(c)}">
+                ${esc(c)}
             </button>
         `).join("");
 
     const l = catalog.filter(c =>
-        (cat === "All" || c[1] === cat) &&
-        (c[0] + " " + c[1]).toLowerCase().includes(q.toLowerCase())
+        (cat === "All" || c.category === cat) &&
+        (c.title + " " + c.category).toLowerCase().includes(q.toLowerCase())
     );
 
     document.getElementById("catalog").innerHTML =
@@ -306,25 +600,25 @@ function renderExplore() {
                 <article class="course">
 
                     <div class="thumb" style="background:${colors[i % 4]}">
-                        ${c[1].toUpperCase()}
+                        ${esc(c.category.toUpperCase())}
                     </div>
 
-                    <h4>${c[0]}</h4>
+                    <h4>${esc(c.title)}</h4>
 
                     <small>
-                        ${c[2]}, ${c[3]} modules
+                        ${esc(c.level)}, ${c.modules} modules
                     </small>
 
                     <div class="foot">
 
                         <span class="tag">
-                            ${c[1]}
+                            ${esc(c.category)}
                         </span>
 
                         ${
-                            enrolled.has(c[0])
+                            c.enrolled
                                 ? '<span class="btn btn-sm btn-done">Enrolled</span>'
-                                : `<button class="btn btn-sm btn-primary" data-e="${c[0]}">Enroll</button>`
+                                : `<button class="btn btn-sm btn-primary" data-e="${esc(c.id)}" data-title="${esc(c.title)}">Enroll</button>`
                         }
 
                     </div>
@@ -333,7 +627,7 @@ function renderExplore() {
             `).join("")
             : `
                 <div class="card empty" style="grid-column:1/-1">
-                    <b>No courses match "${q.replace(/</g, "&lt;")}"</b>
+                    <b>No courses match "${esc(q)}"</b>
                     Clear the search or choose another category.
                 </div>
             `;
@@ -341,7 +635,7 @@ function renderExplore() {
 
 
 /* ==============================
-   LEARNING TAB FILTERS
+   LEARNING & QUIZ INTERACTIONS
 ============================== */
 
 document.getElementById("learnTabs").onclick = e => {
@@ -360,10 +654,40 @@ document.getElementById("learnTabs").onclick = e => {
     animate(document.getElementById("view-learning"));
 };
 
+document.getElementById("learnList").onclick = async e => {
+    const btn = e.target.closest("[data-learn-id]");
+    if (!btn) return;
 
-/* ==============================
-   COURSE CATEGORY FILTERS
-============================== */
+    const id = btn.dataset.learnId;
+    const cur = Number(btn.dataset.learnProgress || 0);
+
+    if (cur >= 100) {
+        location.hash = "certificates";
+        return;
+    }
+
+    const nextProgress = Math.min(100, cur + 25);
+    btn.disabled = true;
+    try {
+        const res = await window.BX.api(
+            "PATCH",
+            `/student/courses/${encodeURIComponent(id)}/progress`,
+            { progress: nextProgress },
+            reqOpts
+        );
+        await loadAllData();
+        animate(document.getElementById("view-learning"));
+        if (res.progress >= 100) {
+            toast(`Course completed! Certificate ${res.certificateId || ""} issued.`);
+        } else {
+            toast(`Lesson completed! Progress: ${res.progress}%`);
+        }
+    } catch (err) {
+        toast(err.message || "Unable to update progress.");
+    } finally {
+        btn.disabled = false;
+    }
+};
 
 document.getElementById("catChips").onclick = e => {
     const b = e.target.closest(".chip");
@@ -375,22 +699,68 @@ document.getElementById("catChips").onclick = e => {
     renderExplore();
 };
 
-
-/* ==============================
-   COURSE ENROLLMENT
-============================== */
-
-document.getElementById("catalog").onclick = e => {
+document.getElementById("catalog").onclick = async e => {
     const b = e.target.closest("[data-e]");
 
     if (!b) return;
 
-    enrolled.add(b.dataset.e);
+    const courseId = b.dataset.e;
+    const title = b.dataset.title || "course";
+    b.disabled = true;
 
-    renderExplore();
-
-    toast("Enrolled in " + b.dataset.e);
+    try {
+        await window.BX.api(
+            "POST",
+            `/student/courses/${encodeURIComponent(courseId)}/enroll`,
+            {},
+            reqOpts
+        );
+        await loadAllData();
+        toast("Enrolled in " + title);
+    } catch (err) {
+        toast(err.message || "Unable to enroll.");
+        b.disabled = false;
+    }
 };
+
+document.addEventListener("click", async e => {
+    const quizBtn = e.target.closest("[data-quiz-start]");
+    if (quizBtn) {
+        const quiz = quizzesList.find(item => item.id === quizBtn.dataset.quizStart);
+        if (!quiz) return;
+        const answers = [];
+        for (let i = 0; i < quiz.questions.length; i += 1) {
+            const qItem = quiz.questions[i];
+            const optsText = qItem.o.map((opt, idx) => `${idx + 1}. ${opt}`).join("\n");
+            const raw = window.prompt(
+                `Question ${i + 1}/${quiz.questions.length}: ${qItem.q}\n\n${optsText}\n\nEnter option number (1-4):`
+            );
+            if (raw === null) return;
+            const picked = Number.parseInt(raw, 10) - 1;
+            answers.push(Number.isFinite(picked) && picked >= 0 && picked <= 3 ? picked : -1);
+        }
+        try {
+            const result = await window.BX.api(
+                "POST",
+                `/student/quizzes/${encodeURIComponent(quiz.id)}/attempt`,
+                { answers },
+                reqOpts
+            );
+            await loadAllData();
+            toast(
+                `Score: ${result.score}/${result.total} (${result.passed ? "Passed" : "Did not pass"})`
+            );
+        } catch (err) {
+            toast(err.message || "Unable to submit quiz.");
+        }
+        return;
+    }
+
+    const dlBtn = e.target.closest("[data-cert-download]");
+    if (dlBtn) {
+        toast("Certificate PDF download is not available yet.");
+    }
+});
 
 
 /* ==============================
@@ -438,6 +808,7 @@ const titles = {
 ============================== */
 
 function animate(root) {
+    if (!root) return;
 
     root.querySelectorAll("[data-w]").forEach(e => {
         e.style.width = "0";
@@ -448,7 +819,6 @@ function animate(root) {
     });
 
     setTimeout(() => {
-
         root.querySelectorAll("[data-w]").forEach(e => {
             e.style.width = e.dataset.w + "%";
         });
@@ -458,22 +828,22 @@ function animate(root) {
         });
 
         root.querySelectorAll("[data-count]").forEach(e => {
-
             const to = +e.dataset.count;
             let n = 0;
 
             e.textContent = 0;
+            if (to <= 0) return;
 
+            const step = Math.max(1, Math.ceil(to / 25));
             const t = setInterval(() => {
-                e.textContent = ++n;
+                n = Math.min(to, n + step);
+                e.textContent = n;
 
                 if (n >= to) {
                     clearInterval(t);
                 }
-            }, 70);
-
+            }, 35);
         });
-
     }, 80);
 }
 
@@ -483,7 +853,6 @@ function animate(root) {
 ============================== */
 
 function route() {
-
     let id = location.hash.slice(1);
 
     if (!titles[id]) {
@@ -495,7 +864,6 @@ function route() {
     });
 
     document.querySelectorAll(".nav a[href^='#']").forEach(a => {
-
         const on = a.getAttribute("href") === "#" + id;
 
         a.classList.toggle("active", on);
@@ -505,7 +873,6 @@ function route() {
         } else {
             a.removeAttribute("aria-current");
         }
-
     });
 
     document.getElementById("pageTitle").textContent = titles[id];
@@ -519,13 +886,45 @@ function route() {
 
 
 /* ==============================
-   INITIALIZE DASHBOARD
+   DATA LOAD & INITIALIZE
 ============================== */
 
-renderLearning();
+async function loadAllData() {
+    const [ov, mine, catList, qz, certs, prof, prefs] = await Promise.all([
+        window.BX.api("GET", "/student/overview", undefined, reqOpts),
+        window.BX.api("GET", "/student/courses/mine", undefined, reqOpts),
+        window.BX.api("GET", "/student/courses/catalog", undefined, reqOpts),
+        window.BX.api("GET", "/student/quizzes", undefined, reqOpts),
+        window.BX.api("GET", "/student/certificates", undefined, reqOpts),
+        window.BX.api("GET", "/student/profile", undefined, reqOpts),
+        window.BX.api("GET", "/student/settings", undefined, reqOpts)
+    ]);
 
-renderExplore();
+    overview = ov;
+    myCourses = mine;
+    catalog = catList;
+    quizzesList = qz;
+    certificatesList = certs;
+    profileData = prof;
+    settingsData = prefs;
+
+    hydrateDashboard();
+    renderLearning();
+    renderExplore();
+    hydrateQuizzes();
+    hydrateCertificates();
+    hydrateProgress();
+    hydrateProfile();
+    hydrateSettings();
+}
 
 window.addEventListener("hashchange", route);
 
-route();
+if (_auth) {
+    loadAllData()
+        .then(() => route())
+        .catch(err => {
+            console.error(err);
+            toast(err.message || "Unable to load student data.");
+        });
+}

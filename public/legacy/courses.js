@@ -116,4 +116,178 @@ document.addEventListener("DOMContentLoaded", () => {
         document.body.style.opacity = "1";
     });
 
+
+    // 7. Course catalog data & filters
+    const countBadge = document.getElementById("courseCountBadge");
+    const searchInput = document.getElementById("searchInput");
+    const categoryFilter = document.getElementById("categoryFilter");
+    const levelFilter = document.getElementById("levelFilter");
+    const priceFilter = document.getElementById("priceFilter");
+    const categoryPills = document.getElementById("categoryPills");
+
+    const esc = (str) =>
+        String(str ?? "").replace(/[&<>"']/g, (ch) => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[ch]);
+
+    const state = {
+        q: "",
+        category: "All",
+        level: "All",
+        price: "all"
+    };
+
+    function renderPills(categories) {
+        if (!categoryPills) return;
+        const all = ["All", ...categories.map((c) => c.name)];
+        categoryPills.innerHTML = all
+            .map(
+                (name) =>
+                    `<button type="button" class="bx-tab ${
+                        state.category === name ? "active" : ""
+                    }" data-cat="${esc(name)}">${esc(name)}</button>`
+            )
+            .join("");
+    }
+
+    function renderCourses(items, total) {
+        if (!grid) return;
+        if (countBadge) {
+            countBadge.textContent = `${total} Course${total === 1 ? "" : "s"} Available`;
+        }
+        if (!items.length) {
+            grid.innerHTML = `
+                <div class="bx-empty">
+                    <i class="fa-solid fa-book-open"></i>
+                    <p>No published courses match your filters right now.</p>
+                </div>`;
+            return;
+        }
+        grid.innerHTML = items
+            .map((course) => {
+                const priceLabel = course.price > 0 ? `$${course.price}` : "Free";
+                const thumbHtml = course.thumbnail
+                    ? `<img src="${esc(course.thumbnail)}" alt="${esc(course.title)}">`
+                    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;color:#3368A0;">${esc(
+                          course.title.slice(0, 2).toUpperCase()
+                      )}</div>`;
+                return `
+                    <article class="bx-course-card">
+                        <div class="bx-course-image">
+                            ${thumbHtml}
+                            <span class="bx-course-category">${esc(course.category)}</span>
+                        </div>
+                        <div class="bx-course-body">
+                            <div class="bx-course-meta">
+                                <span class="bx-level">${esc(course.level)}</span>
+                                <span class="bx-price">${esc(priceLabel)}</span>
+                            </div>
+                            <h3>${esc(course.title)}</h3>
+                            <p class="bx-course-description">${esc(course.description)}</p>
+                            <div class="bx-course-details">
+                                <span><i class="fa-solid fa-layer-group"></i>${course.lessons} Lessons</span>
+                                <span><i class="fa-solid fa-users"></i>${course.enrollments} Enrolled</span>
+                                ${
+                                    course.rating
+                                        ? `<span><i class="fa-solid fa-star"></i>${course.rating}</span>`
+                                        : ""
+                                }
+                            </div>
+                            <div class="bx-course-footer">
+                                <span class="bx-instructor">By ${esc(course.instructor)}</span>
+                                <a href="/login?role=student" class="bx-course-btn">
+                                    Enroll Now <i class="fa-solid fa-arrow-right"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </article>`;
+            })
+            .join("");
+    }
+
+    async function loadCourses() {
+        if (!grid) return;
+        try {
+            const params = new URLSearchParams();
+            if (state.q) params.set("q", state.q);
+            if (state.category && state.category !== "All") params.set("category", state.category);
+            if (state.level && state.level !== "All") params.set("level", state.level);
+            if (state.price && state.price !== "all") params.set("price", state.price);
+            params.set("limit", "50");
+
+            const data = await window.BX.api("GET", `/courses?${params.toString()}`, undefined, {
+                skipAuth: true
+            });
+            renderCourses(data.items || [], data.total || 0);
+        } catch (err) {
+            if (countBadge) countBadge.textContent = "Courses unavailable";
+            grid.innerHTML = `
+                <div class="bx-empty">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <p>${esc(err.message || "Unable to load courses.")}</p>
+                    <button type="button" class="bx-retry" id="bxRetryCourses">Try Again</button>
+                </div>`;
+            document.getElementById("bxRetryCourses")?.addEventListener("click", loadCourses);
+        }
+    }
+
+    async function initCatalog() {
+        let categories = [];
+        try {
+            categories = await window.BX.api("GET", "/categories", undefined, { skipAuth: true });
+        } catch {
+            categories = [];
+        }
+        if (categoryFilter) {
+            categoryFilter.innerHTML =
+                '<option value="All">All Categories</option>' +
+                categories
+                    .map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`)
+                    .join("");
+        }
+        renderPills(categories);
+
+        let searchTimer;
+        searchInput?.addEventListener("input", () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                state.q = searchInput.value.trim();
+                loadCourses();
+            }, 250);
+        });
+
+        categoryFilter?.addEventListener("change", () => {
+            state.category = categoryFilter.value;
+            renderPills(categories);
+            loadCourses();
+        });
+
+        levelFilter?.addEventListener("change", () => {
+            state.level = levelFilter.value;
+            loadCourses();
+        });
+
+        priceFilter?.addEventListener("change", () => {
+            state.price = priceFilter.value;
+            loadCourses();
+        });
+
+        categoryPills?.addEventListener("click", (e) => {
+            const btn = e.target.closest(".bx-tab");
+            if (!btn) return;
+            state.category = btn.dataset.cat || "All";
+            if (categoryFilter) categoryFilter.value = state.category;
+            renderPills(categories);
+            loadCourses();
+        });
+
+        loadCourses();
+    }
+
+    initCatalog();
+
 });

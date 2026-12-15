@@ -130,19 +130,44 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (contactForm) {
 
-        contactForm.addEventListener("submit", function (event) {
+        contactForm.addEventListener("submit", async function (event) {
 
             event.preventDefault();
 
-            formStatus.textContent =
-                "Thank you! Your message has been received.";
+            const payload = {
+                name: document.getElementById("name")?.value.trim() || "",
+                email: document.getElementById("email")?.value.trim() || "",
+                phone: document.getElementById("phone")?.value.trim() || "",
+                subject: document.getElementById("subject")?.value || "General Enquiry",
+                message: document.getElementById("message")?.value.trim() || ""
+            };
 
-            formStatus.style.color = "#3368A0";
+            const btn = contactForm.querySelector('button[type="submit"]');
+            if (btn) btn.disabled = true;
 
-            formStatus.style.animation =
-                "fadeIn 0.5s ease";
+            try {
+                await window.BX.api("POST", "/inquiries", payload, { skipAuth: true });
 
-            contactForm.reset();
+                formStatus.textContent =
+                    "Thank you! Your message has been received.";
+
+                formStatus.style.color = "#3368A0";
+
+                formStatus.style.animation =
+                    "fadeIn 0.5s ease";
+
+                contactForm.reset();
+            } catch (err) {
+                formStatus.textContent =
+                    err.message || "Unable to send your message. Please try again.";
+
+                formStatus.style.color = "#b3402f";
+
+                formStatus.style.animation =
+                    "fadeIn 0.5s ease";
+            } finally {
+                if (btn) btn.disabled = false;
+            }
 
         });
 

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import pageStyles from "../../styles/home.css?url";
 import PageStyles from "../../components/PageStyles.jsx";
 import LegacyScript from "../../components/LegacyScript.jsx";
+import FormSubmit from "../../components/FormSubmit.jsx";
 
 export default function Home() {
   return (
@@ -193,6 +194,7 @@ export default function Home() {
 
 
       <LegacyScript src="/legacy/home.js" />
+      <FormSubmit mode="lead" />
     </>
   );
 }
