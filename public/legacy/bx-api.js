@@ -27,9 +27,13 @@
   function requireRole(role, redirectUrl) {
     const token = getToken();
     const user = getUser();
-    if (!token || !user || (role && user.role !== role)) {
+    if (!token || !user) {
       clearAuth();
       window.location.replace(redirectUrl || `/login?role=${role || "student"}`);
+      return null;
+    }
+    if (role && user.role !== role) {
+      window.location.replace(`/${user.role}`);
       return null;
     }
     return { token, user };
@@ -51,10 +55,11 @@
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
 
-    if ((res.status === 401 || res.status === 403) && options.redirectOnAuth) {
+    // Only treat 401 (invalid/expired token) as session expiration; 403 business errors should surface cleanly.
+    if (res.status === 401 && options.redirectOnAuth) {
       clearAuth();
       window.location.replace(options.redirectOnAuth);
-      throw new Error("You are not authorised to view this page.");
+      throw new Error("Your session has expired. Please sign in again.");
     }
 
     if (!res.ok) {

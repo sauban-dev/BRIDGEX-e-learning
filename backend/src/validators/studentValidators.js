@@ -5,15 +5,31 @@ export const studentIdParamSchema = z.object({
   id: objectIdSchema
 });
 
-export const updateProgressSchema = z
+export const studentLessonParamSchema = z.object({
+  id: objectIdSchema,
+  lessonId: z.string().trim().min(1, "Lesson ID is required.").max(80)
+});
+
+export const studentCertParamSchema = z.object({
+  certId: z.string().trim().min(1, "Certificate ID is required.").max(40)
+});
+
+export const lastLessonSchema = z
   .object({
-    progress: z.coerce.number().min(0).max(100)
+    lessonId: z.string().trim().min(1, "Lesson ID is required.").max(80)
   })
   .strict();
 
 export const attemptQuizSchema = z
   .object({
     answers: z.array(z.coerce.number().int().min(-1).max(3))
+  })
+  .strict();
+
+export const reviewCourseSchema = z
+  .object({
+    rating: z.coerce.number().int().min(1).max(5),
+    comment: z.string().trim().min(3, "Please enter a brief review.").max(2000)
   })
   .strict();
 

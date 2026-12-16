@@ -38,10 +38,11 @@ describe("Auth & Health API", () => {
     });
     expect(reg.status).toBe(201);
     expect(reg.body.token).toBeTruthy();
-    expect(reg.body.user).toEqual({
+    expect(reg.body.user).toMatchObject({
       id: expect.any(String),
       name: "Anya Sharma",
       email: "anya@example.com",
+      phone: "9876543210",
       role: "student"
     });
 
@@ -66,6 +67,13 @@ describe("Auth & Health API", () => {
       .set("Authorization", `Bearer ${loginPhone.body.token}`);
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.email).toBe("anya@example.com");
+
+    const refreshRes = await request(app)
+      .post("/api/auth/refresh")
+      .set("Authorization", `Bearer ${loginPhone.body.token}`);
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.token).toBeTruthy();
+    expect(refreshRes.body.user.email).toBe("anya@example.com");
   });
 
   test("rejects admin self-registration and unknown fields", async () => {

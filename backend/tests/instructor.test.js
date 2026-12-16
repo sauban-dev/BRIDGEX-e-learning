@@ -164,5 +164,37 @@ describe("Instructor API", () => {
       });
     expect(setRes.status).toBe(200);
     expect(setRes.body.reviewNotifications).toBe(false);
+
+    // Instructor quiz create -> update -> delete
+    const qCreate = await request(app)
+      .post("/api/instructor/quizzes")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        title: "Data Quiz",
+        course: "Python Data",
+        pass: 70,
+        allowRetakes: false,
+        maxAttempts: 1,
+        questions: [{ q: "Lib?", o: ["Pandas", "A", "B", "C"], a: 0, m: 5 }]
+      });
+    expect(qCreate.status).toBe(201);
+
+    const qEdit = await request(app)
+      .put(`/api/instructor/quizzes/${qCreate.body.id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        title: "Data Quiz Updated",
+        pass: 80,
+        allowRetakes: true,
+        maxAttempts: 3,
+        questions: [{ q: "Lib?", o: ["Pandas", "A", "B", "C"], a: 0, m: 5 }]
+      });
+    expect(qEdit.status).toBe(200);
+    expect(qEdit.body.title).toBe("Data Quiz Updated");
+
+    const qDel = await request(app)
+      .delete(`/api/instructor/quizzes/${qCreate.body.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(qDel.status).toBe(200);
   });
 });

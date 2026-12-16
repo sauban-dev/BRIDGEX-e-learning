@@ -20,7 +20,10 @@ function formatAuthUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role
+    phone: user.phone || "",
+    role: user.role,
+    canCreate: user.role === "instructor" ? user.canCreate !== false : undefined,
+    createdAt: user.createdAt
   };
 }
 
@@ -106,6 +109,11 @@ export async function login(req, res) {
 
 export async function me(req, res) {
   res.json({ user: formatAuthUser(req.user) });
+}
+
+export async function refresh(req, res) {
+  const token = signToken(req.user);
+  res.json({ token, user: formatAuthUser(req.user) });
 }
 
 export async function logout(_req, res) {

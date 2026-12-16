@@ -13,6 +13,10 @@ const quizAttemptSchema = new mongoose.Schema(
       ref: "User",
       required: true
     },
+    answers: {
+      type: [Number],
+      default: []
+    },
     score: {
       type: Number,
       required: true,
@@ -22,6 +26,16 @@ const quizAttemptSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1
+    },
+    percentage: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0
+    },
+    passed: {
+      type: Boolean,
+      default: false
     }
   },
   {
@@ -30,6 +44,7 @@ const quizAttemptSchema = new mongoose.Schema(
 );
 
 quizAttemptSchema.index({ quiz: 1, student: 1, createdAt: -1 });
+quizAttemptSchema.index({ student: 1, quiz: 1, passed: 1 });
 quizAttemptSchema.index({ student: 1, createdAt: -1 });
 
 applyIdTransform(quizAttemptSchema);

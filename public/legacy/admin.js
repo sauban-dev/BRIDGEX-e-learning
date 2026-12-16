@@ -2049,6 +2049,8 @@ async function pOverview() {
         api("GET", "/admin/courses?status=pending&limit=4")
     ]);
 
+    paintBell(st);
+
     const t = [
         ["users", "Total Students", st.totalStudents],
         ["cap", "Total Instructors", st.totalInstructors],
@@ -3542,30 +3544,33 @@ document.addEventListener("click", closeMenus);
    22. NOTIFICATION REFRESH
 ========================================= */
 
+function paintBell(s) {
+    if (!s) return;
+    $("#bellDot").hidden = !(
+        s.pendingApprovals || s.newInquiries
+    );
+
+    bp.innerHTML = `
+        <p>
+            <a href="#approvals">
+                <b>${s.pendingApprovals} pending approvals</b>
+                <small>Courses waiting for review</small>
+            </a>
+        </p>
+
+        <p>
+            <a href="#inquiries">
+                <b>${s.newInquiries} new inquiries</b>
+                <small>Messages from the Contact Us page</small>
+            </a>
+        </p>
+    `;
+}
+
 async function refreshBell() {
     try {
         const s = await api("GET", "/admin/stats");
-
-        $("#bellDot").hidden = !(
-            s.pendingApprovals || s.newInquiries
-        );
-
-        bp.innerHTML = `
-            <p>
-                <a href="#approvals">
-                    <b>${s.pendingApprovals} pending approvals</b>
-                    <small>Courses waiting for review</small>
-                </a>
-            </p>
-
-            <p>
-                <a href="#inquiries">
-                    <b>${s.newInquiries} new inquiries</b>
-                    <small>Messages from the Contact Us page</small>
-                </a>
-            </p>
-        `;
-
+        paintBell(s);
     } catch (e) {}
 }
 
@@ -3586,29 +3591,33 @@ function paintUser() {
    24. INITIALIZATION
 ========================================= */
 
-paintUser();
+if (token && user && user.role === CONFIG.requiredRole) {
+    paintUser();
 
-$("#today").textContent = new Date().toLocaleDateString(
-    undefined,
-    {
-        weekday: "long",
-        day: "numeric",
-        month: "long"
-    }
-);
-
-if (demo) {
-    document.body.insertAdjacentHTML(
-        "afterbegin",
-        '<div class="banner" style="margin:0;border-radius:0;text-align:center">Demo mode: showing sample data. Sign in as an administrator to manage real data.</div>'
+    $("#today").textContent = new Date().toLocaleDateString(
+        undefined,
+        {
+            weekday: "long",
+            day: "numeric",
+            month: "long"
+        }
     );
 
-    $(".sidebar").style.top = "38px";
-    $(".topbar").style.top = "38px";
+    if (demo) {
+        document.body.insertAdjacentHTML(
+            "afterbegin",
+            '<div class="banner" style="margin:0;border-radius:0;text-align:center">Demo mode: showing sample data. Sign in as an administrator to manage real data.</div>'
+        );
+
+        $(".sidebar").style.top = "38px";
+        $(".topbar").style.top = "38px";
+    }
+
+    if (location.hash && location.hash !== "#overview") {
+        refreshBell();
+    }
+
+    window.addEventListener("hashchange", route);
+
+    route();
 }
-
-refreshBell();
-
-window.addEventListener("hashchange", route);
-
-route();

@@ -5,10 +5,13 @@ import { protect, requireRole } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import {
   attemptQuizSchema,
+  lastLessonSchema,
+  reviewCourseSchema,
+  studentCertParamSchema,
   studentIdParamSchema,
+  studentLessonParamSchema,
   studentProfileSchema,
-  studentSettingsSchema,
-  updateProgressSchema
+  studentSettingsSchema
 } from "../validators/studentValidators.js";
 
 const router = Router();
@@ -24,10 +27,25 @@ router.post(
   validate({ params: studentIdParamSchema }),
   asyncHandler(studentController.enroll)
 );
+router.get(
+  "/courses/:id/learn",
+  validate({ params: studentIdParamSchema }),
+  asyncHandler(studentController.getCourseLearning)
+);
 router.patch(
-  "/courses/:id/progress",
-  validate({ params: studentIdParamSchema, body: updateProgressSchema }),
-  asyncHandler(studentController.updateProgress)
+  "/courses/:id/last-lesson",
+  validate({ params: studentIdParamSchema, body: lastLessonSchema }),
+  asyncHandler(studentController.updateLastLesson)
+);
+router.post(
+  "/courses/:id/lessons/:lessonId/complete",
+  validate({ params: studentLessonParamSchema }),
+  asyncHandler(studentController.completeLesson)
+);
+router.post(
+  "/courses/:id/review",
+  validate({ params: studentIdParamSchema, body: reviewCourseSchema }),
+  asyncHandler(studentController.reviewCourse)
 );
 
 router.get("/quizzes", asyncHandler(studentController.listQuizzes));
@@ -38,6 +56,11 @@ router.post(
 );
 
 router.get("/certificates", asyncHandler(studentController.listCertificates));
+router.get(
+  "/certificates/:certId/pdf",
+  validate({ params: studentCertParamSchema }),
+  asyncHandler(studentController.downloadCertificatePdf)
+);
 
 router.get("/profile", asyncHandler(studentController.getProfile));
 router.put(

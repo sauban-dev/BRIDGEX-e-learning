@@ -1,7 +1,36 @@
 import mongoose from "mongoose";
 import { applyIdTransform } from "../utils/idTransform.js";
 
-const lessonSchema = new mongoose.Schema(
+const resourceSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    url: { type: String, required: true, trim: true, maxlength: 1000 }
+  },
+  { _id: false }
+);
+
+const moduleLessonSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 180 },
+    videoUrl: { type: String, trim: true, default: "" },
+    description: { type: String, trim: true, default: "" },
+    duration: { type: String, trim: true, default: "" },
+    resources: { type: [resourceSchema], default: [] }
+  },
+  { _id: true }
+);
+
+const moduleSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 180 },
+    description: { type: String, trim: true, default: "" },
+    order: { type: Number, default: 0 },
+    lessons: { type: [moduleLessonSchema], default: [] }
+  },
+  { _id: true }
+);
+
+const legacyLessonSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
     video: { type: String, trim: true, default: "" }
@@ -64,9 +93,17 @@ const courseSchema = new mongoose.Schema(
       type: [String],
       default: []
     },
-    lessons: {
-      type: [lessonSchema],
+    modules: {
+      type: [moduleSchema],
       default: []
+    },
+    lessons: {
+      type: [legacyLessonSchema],
+      default: []
+    },
+    completionRules: {
+      requireAllLessons: { type: Boolean, default: true },
+      requireQuizPass: { type: Boolean, default: true }
     },
     price: {
       type: Number,
@@ -80,11 +117,20 @@ const courseSchema = new mongoose.Schema(
 );
 
 courseSchema.virtual("modulesCount").get(function getModulesCount() {
+  if (Array.isArray(this.modules) && this.modules.length > 0) {
+    return this.modules.reduce(
+      (sum, mod) => sum + (Array.isArray(mod.lessons) ? mod.lessons.length : 0),
+      0
+    );
+  }
   return Array.isArray(this.lessons) ? this.lessons.length : 0;
 });
 
 courseSchema.index({ status: 1, category: 1 });
+courseSchema.index({ status: 1, createdAt: -1 });
 courseSchema.index({ instructor: 1, createdAt: -1 });
+courseSchema.index({ instructor: 1, status: 1, createdAt: -1 });
+courseSchema.index({ submittedAt: -1, createdAt: -1 });
 courseSchema.index({ title: "text", description: "text" });
 
 applyIdTransform(courseSchema);

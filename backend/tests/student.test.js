@@ -21,7 +21,7 @@ afterAll(async () => {
 });
 
 describe("Student API", () => {
-  test("enroll, progress to 100 issues certificate, revoked cert stays revoked, server-side quiz grading", async () => {
+  test("enroll, learn lessons, genuine progress calculation, quiz completion gate, PDF certificate & public verify", async () => {
     const hash = await bcrypt.hash("Pass1234!", 10);
     const [student, instructor] = await Promise.all([
       User.create({
@@ -49,18 +49,36 @@ describe("Student API", () => {
       category: cat._id,
       instructor: instructor._id,
       status: "published",
-      lessons: [{ title: "JSX", video: "" }, { title: "Hooks", video: "" }]
+      modules: [
+        {
+          title: "Module 1",
+          order: 0,
+          lessons: [
+            { title: "JSX", videoUrl: "https://example.com/jsx.mp4", description: "Intro JSX" },
+            { title: "Hooks", videoUrl: "https://example.com/hooks.mp4", description: "State hooks" }
+          ]
+        }
+      ],
+      completionRules: { requireAllLessons: true, requireQuizPass: true }
     });
 
     const quiz = await Quiz.create({
       course: course._id,
       title: "React Checkpoint",
       passScore: 60,
+      allowRetakes: true,
+      maxAttempts: 2,
       questions: [
         { q: "What is JSX?", o: ["Syntax", "DB", "OS", "CSS"], a: 0, m: 5 },
         { q: "State hook?", o: ["useRef", "useState", "useId", "useMemo"], a: 1, m: 5 }
       ]
     });
+
+    // Unenrolled student cannot access learning content
+    const blockedLearn = await request(app)
+      .get(`/api/student/courses/${course.id}/learn`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(blockedLearn.status).toBe(403);
 
     const enrollRes = await request(app)
       .post(`/api/student/courses/${course.id}/enroll`)
@@ -73,23 +91,34 @@ describe("Student API", () => {
       .set("Authorization", `Bearer ${token}`);
     expect(dupEnroll.status).toBe(409);
 
-    // Update progress to 100 auto-issues Certificate
-    const progRes = await request(app)
-      .patch(`/api/student/courses/${course.id}/progress`)
-      .set("Authorization", `Bearer ${token}`)
-      .send({ progress: 100 });
-    expect(progRes.status).toBe(200);
-    expect(progRes.body.status).toBe("completed");
-    expect(progRes.body.certificateId).toMatch(/^BX-\d+$/);
+    const learnRes = await request(app)
+      .get(`/api/student/courses/${course.id}/learn`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(learnRes.status).toBe(200);
+    const lessonIds = learnRes.body.course.modules[0].lessons.map((l) => l.id);
+    expect(lessonIds).toHaveLength(2);
 
-    // Revoke certificate and ensure updating progress to 100 again does not restore it
-    await Certificate.updateOne({ certId: progRes.body.certificateId }, { status: "revoked" });
-    await request(app)
-      .patch(`/api/student/courses/${course.id}/progress`)
-      .set("Authorization", `Bearer ${token}`)
-      .send({ progress: 100 });
-    const certDoc = await Certificate.findOne({ certId: progRes.body.certificateId });
-    expect(certDoc.status).toBe("revoked");
+    // Complete lesson 1 -> progress 50%
+    const comp1 = await request(app)
+      .post(`/api/student/courses/${course.id}/lessons/${lessonIds[0]}/complete`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(comp1.status).toBe(200);
+    expect(comp1.body.progress).toBe(50);
+
+    // Completing lesson 1 again is idempotent (still 50%)
+    const comp1Dup = await request(app)
+      .post(`/api/student/courses/${course.id}/lessons/${lessonIds[0]}/complete`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(comp1Dup.body.progress).toBe(50);
+
+    // Complete lesson 2 -> progress 100%, but certificate waits until required quiz is passed
+    const comp2 = await request(app)
+      .post(`/api/student/courses/${course.id}/lessons/${lessonIds[1]}/complete`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(comp2.status).toBe(200);
+    expect(comp2.body.progress).toBe(100);
+    expect(comp2.body.certificateIssued).toBe(false);
+    expect(comp2.body.certificateBlockedReason).toContain("Pass");
 
     // GET quizzes must not expose correct answers `a`
     const quizzesRes = await request(app)
@@ -99,20 +128,71 @@ describe("Student API", () => {
     expect(quizzesRes.body).toHaveLength(1);
     expect(quizzesRes.body[0].questions[0].a).toBeUndefined();
 
-    // Attempt quiz
-    const attemptRes = await request(app)
+    // Failing attempt (unanswered / wrong) does NOT issue certificate
+    const failAttempt = await request(app)
+      .post(`/api/student/quizzes/${quiz.id}/attempt`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ answers: [-1, 0] });
+    expect(failAttempt.status).toBe(201);
+    expect(failAttempt.body.passed).toBe(false);
+    expect(failAttempt.body.certificateIssued).toBe(false);
+
+    // Passing attempt issues certificate automatically
+    const passAttempt = await request(app)
       .post(`/api/student/quizzes/${quiz.id}/attempt`)
       .set("Authorization", `Bearer ${token}`)
       .send({ answers: [0, 1] });
-    expect(attemptRes.status).toBe(201);
-    expect(attemptRes.body).toEqual({ score: 10, total: 10, passed: true });
+    expect(passAttempt.status).toBe(201);
+    expect(passAttempt.body.passed).toBe(true);
+    expect(passAttempt.body.certificateIssued).toBe(true);
+    expect(passAttempt.body.certificateId).toMatch(/^BX-\d+$/);
+
+    // Max attempts (2) enforced
+    const overLimit = await request(app)
+      .post(`/api/student/quizzes/${quiz.id}/attempt`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ answers: [0, 1] });
+    expect(overLimit.status).toBe(400);
+
+    // Download PDF certificate
+    const pdfRes = await request(app)
+      .get(`/api/student/certificates/${passAttempt.body.certificateId}/pdf`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers["content-type"]).toContain("application/pdf");
+
+    // Public verification works without leaking email
+    const pubVerify = await request(app).get(
+      `/api/certificates/${passAttempt.body.certificateId}/verify`
+    );
+    expect(pubVerify.status).toBe(200);
+    expect(pubVerify.body.valid).toBe(true);
+    expect(pubVerify.body.certificate.student).toBe("Riya Menon");
+    expect(pubVerify.body.certificate.email).toBeUndefined();
+
+    // Revoked certificate stays revoked and cannot be downloaded
+    await Certificate.updateOne(
+      { certId: passAttempt.body.certificateId },
+      { status: "revoked" }
+    );
+    const revokedPdf = await request(app)
+      .get(`/api/student/certificates/${passAttempt.body.certificateId}/pdf`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(revokedPdf.status).toBe(403);
+
+    // Course review
+    const revRes = await request(app)
+      .post(`/api/student/courses/${course.id}/review`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ rating: 5, comment: "Clear and helpful lessons!" });
+    expect(revRes.status).toBe(201);
 
     const overviewRes = await request(app)
       .get("/api/student/overview")
       .set("Authorization", `Bearer ${token}`);
     expect(overviewRes.status).toBe(200);
     expect(overviewRes.body.coursesEnrolled).toBe(1);
-    expect(overviewRes.body.quizzesCompleted).toBe(1);
-    expect(overviewRes.body.avgQuizScore).toBe(100);
+    expect(overviewRes.body.lessonsCompleted).toBe(2);
+    expect(overviewRes.body.quizzesCompleted).toBe(2);
   });
 });

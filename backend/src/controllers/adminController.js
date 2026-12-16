@@ -13,6 +13,7 @@ import {
   Settings
 } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
+import { invalidateCachePrefix } from "../utils/cache.js";
 import { escapeRegex } from "../utils/escapeRegex.js";
 import { parsePagination } from "../utils/pagination.js";
 import { recordLog } from "../services/logService.js";
@@ -401,6 +402,7 @@ export async function listCourses(req, res) {
 
   const [courses, total] = await Promise.all([
     Course.find(filter)
+      .select("-thumbnail")
       .populate("category", "name")
       .populate("instructor", "name")
       .sort({ submittedAt: -1, createdAt: -1 })
@@ -470,7 +472,7 @@ export async function deleteCourse(req, res) {
     Quiz.deleteMany({ course: course._id }),
     Course.deleteOne({ _id: course._id })
   ]);
-
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Deleted course ${course.title}`);
   res.json({ ok: true });
 }
@@ -827,8 +829,8 @@ export async function listCertificates(req, res) {
       courseId: c.course?._id ? String(c.course._id) : String(c.course),
       issuedAt: c.issuedAt,
       status: c.status,
-      student: c.student?.name || "Unknown",
-      course: c.course?.title || "Deleted course"
+      student: c.studentName || c.student?.name || "Unknown",
+      course: c.courseTitle || c.course?.title || "Deleted course"
     })),
     total
   });
@@ -853,8 +855,8 @@ export async function verifyCertificate(req, res) {
       courseId: cert.course?._id ? String(cert.course._id) : String(cert.course),
       issuedAt: cert.issuedAt,
       status: cert.status,
-      student: cert.student?.name || "Unknown",
-      course: cert.course?.title || "Deleted course"
+      student: cert.studentName || cert.student?.name || "Unknown",
+      course: cert.courseTitle || cert.course?.title || "Deleted course"
     }
   });
 }

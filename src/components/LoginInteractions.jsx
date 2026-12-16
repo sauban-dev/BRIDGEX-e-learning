@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
 
 const roleCopy = {
   student: {
@@ -26,7 +27,19 @@ const roleCopy = {
 };
 
 export default function LoginInteractions() {
+  const { user, loading, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // If already logged in (e.g., browser back or visiting /login directly for same role), redirect to portal.
+  useEffect(() => {
+    if (loading || !user) return;
+    const requestedRole = new URLSearchParams(location.search).get("role");
+    if (!requestedRole || requestedRole === user.role) {
+      const target = location.state?.from || `/${user.role}`;
+      navigate(target, { replace: true });
+    }
+  }, [user, loading, location.search, location.state, navigate]);
 
   useEffect(() => {
     const password = document.getElementById("password");
@@ -71,18 +84,13 @@ export default function LoginInteractions() {
       if (submitBtn) submitBtn.disabled = true;
 
       try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier, password: pwd, role: currentRole })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.message || "Invalid credentials");
+        const loggedUser = await login({ identifier, password: pwd, role: currentRole });
+        const from = location.state?.from;
+        if (from && from.startsWith("/learn") && loggedUser.role === "student") {
+          navigate(from, { replace: true });
+        } else {
+          window.location.assign(`/${loggedUser.role}`);
         }
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
-        navigate(`/${data.user.role}`, { replace: true });
       } catch (err) {
         window.alert(err.message || "Login failed.");
       } finally {
@@ -94,14 +102,27 @@ export default function LoginInteractions() {
       tab.addEventListener("click", handler);
       return [tab, handler];
     });
+    const helpLinks = [...document.querySelectorAll(".help-links a")];
+    const chatBtn = document.querySelector(".visual-side .chat");
+    const onHelpClick = (event) => {
+      event.preventDefault();
+      window.alert("Please contact support@bridgex.com or your administrator for password recovery / OTP assistance.");
+    };
+    const onChatClick = () => navigate("/talk");
+
+    helpLinks.forEach((lnk) => lnk.addEventListener("click", onHelpClick));
+    chatBtn?.addEventListener("click", onChatClick);
     toggle?.addEventListener("click", onToggle);
     form?.addEventListener("submit", onSubmit);
     setRole(currentRole);
     return () => {
       handlers.forEach(([tab, handler]) => tab.removeEventListener("click", handler));
+      helpLinks.forEach((lnk) => lnk.removeEventListener("click", onHelpClick));
+      chatBtn?.removeEventListener("click", onChatClick);
       toggle?.removeEventListener("click", onToggle);
       form?.removeEventListener("submit", onSubmit);
     };
-  }, [navigate]);
+  }, [login, location.state, navigate]);
+
   return null;
 }

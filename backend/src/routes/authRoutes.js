@@ -26,6 +26,8 @@ router.post(
 
 router.get("/me", protect, asyncHandler(authController.me));
 
+router.post("/refresh", protect, asyncHandler(authController.refresh));
+
 router.post("/logout", asyncHandler(authController.logout));
 
 export default router;

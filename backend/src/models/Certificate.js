@@ -19,6 +19,21 @@ const certificateSchema = new mongoose.Schema(
       ref: "Course",
       required: true
     },
+    studentName: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+    courseTitle: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+    instructorName: {
+      type: String,
+      trim: true,
+      default: ""
+    },
     issuedAt: {
       type: Date,
       default: Date.now
@@ -35,6 +50,7 @@ const certificateSchema = new mongoose.Schema(
 );
 
 certificateSchema.index({ student: 1, course: 1 }, { unique: true });
+certificateSchema.index({ student: 1, issuedAt: -1 });
 certificateSchema.index({ issuedAt: -1 });
 
 applyIdTransform(certificateSchema);

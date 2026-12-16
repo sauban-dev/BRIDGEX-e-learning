@@ -1,4 +1,13 @@
-import { Category, Course, Enrollment, Inquiry, Lead, Review } from "../models/index.js";
+import {
+  Category,
+  Certificate,
+  Course,
+  Enrollment,
+  Inquiry,
+  Lead,
+  Review
+} from "../models/index.js";
+import { countCourseLessons } from "../utils/courseModules.js";
 import { escapeRegex } from "../utils/escapeRegex.js";
 import { parsePagination } from "../utils/pagination.js";
 
@@ -80,12 +89,40 @@ export async function listCourses(req, res) {
     price: c.price || 0,
     thumbnail: c.thumbnail || "",
     instructor: c.instructor?.name || "BridgeX Instructor",
-    lessons: Array.isArray(c.lessons) ? c.lessons.length : 0,
+    lessons: countCourseLessons(c),
     rating: revMap.get(String(c._id)) || 0,
     enrollments: enrMap.get(String(c._id)) || 0
   }));
 
   return res.json({ items, total });
+}
+
+export async function verifyPublicCertificate(req, res) {
+  const cert = await Certificate.findOne({ certId: req.params.certId.trim() })
+    .populate("student", "name")
+    .populate({
+      path: "course",
+      select: "title instructor",
+      populate: { path: "instructor", select: "name" }
+    })
+    .lean();
+
+  if (!cert) {
+    return res.json({ valid: false });
+  }
+
+  return res.json({
+    valid: cert.status === "valid",
+    certificate: {
+      certId: cert.certId,
+      student: cert.studentName || cert.student?.name || "BridgeX Student",
+      course: cert.courseTitle || cert.course?.title || "BridgeX Course",
+      instructor:
+        cert.instructorName || cert.course?.instructor?.name || "BridgeX Instructor",
+      issuedAt: cert.issuedAt,
+      status: cert.status
+    }
+  });
 }
 
 export async function createInquiry(req, res) {

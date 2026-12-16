@@ -1,5 +1,6 @@
 
 document.addEventListener("DOMContentLoaded", () => {
+    if (!document.getElementById("coursesGrid")) return;
 
     // 1. Add animated background
     const bg = document.createElement("div");
@@ -199,7 +200,11 @@ document.addEventListener("DOMContentLoaded", () => {
                             </div>
                             <div class="bx-course-footer">
                                 <span class="bx-instructor">By ${esc(course.instructor)}</span>
-                                <a href="/login?role=student" class="bx-course-btn">
+                                <a href="${
+                                    window.BX?.auth?.getUser()?.role === "student"
+                                        ? "/student#explore"
+                                        : "/login?role=student"
+                                }" class="bx-course-btn">
                                     Enroll Now <i class="fa-solid fa-arrow-right"></i>
                                 </a>
                             </div>
@@ -290,4 +295,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
     initCatalog();
 
-});
+}, { once: true });
