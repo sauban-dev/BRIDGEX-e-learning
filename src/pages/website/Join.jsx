@@ -82,6 +82,11 @@ export default function Join() {
 <button type="submit" className={"submit-btn"}>
                     Create Student Account →
                 </button>
+<div id="joinContextBanner" style={{ display: "none", marginTop: "12px", padding: "10px 14px", borderRadius: "10px", background: "rgba(51, 104, 160, 0.12)", color: "#1e3a5f", fontSize: "0.86rem", fontWeight: 600 }} />
+<div id="googleJoinSection" style={{ display: "none", marginTop: "14px", textAlign: "center" }}>
+  <div style={{ fontSize: "0.78rem", color: "#64748b", marginBottom: "8px" }}>or continue with Google</div>
+  <div id="googleSignInContainerJoin" style={{ display: "flex", justifyContent: "center" }} />
+</div>
 
 <p className={"signin-text"}>
                     Already registered?

@@ -9,10 +9,49 @@ const resourceSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const mediaMetaSchema = new mongoose.Schema(
+  {
+    fileName: { type: String, trim: true, default: "" },
+    originalName: { type: String, trim: true, default: "" },
+    mimeType: { type: String, trim: true, default: "" },
+    size: { type: Number, min: 0, default: 0 },
+    url: { type: String, trim: true, default: "" }
+  },
+  { _id: false }
+);
+
+const courseNoteSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 180 },
+    description: { type: String, trim: true, maxlength: 1000, default: "" },
+    scope: {
+      type: String,
+      enum: ["course", "module", "lesson"],
+      default: "course"
+    },
+    moduleId: { type: String, trim: true, default: "" },
+    lessonId: { type: String, trim: true, default: "" },
+    fileName: { type: String, required: true, trim: true },
+    originalName: { type: String, trim: true, default: "" },
+    mimeType: { type: String, trim: true, default: "application/pdf" },
+    size: { type: Number, min: 0, default: 0 },
+    url: { type: String, trim: true, default: "" },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: true }
+);
+
 const moduleLessonSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 180 },
+    contentType: {
+      type: String,
+      enum: ["recorded_video", "external_url", "pdf_note", "text"],
+      default: "external_url"
+    },
     videoUrl: { type: String, trim: true, default: "" },
+    videoFile: { type: mediaMetaSchema, default: undefined },
+    pdfNote: { type: mediaMetaSchema, default: undefined },
     description: { type: String, trim: true, default: "" },
     duration: { type: String, trim: true, default: "" },
     resources: { type: [resourceSchema], default: [] }
@@ -62,6 +101,11 @@ const courseSchema = new mongoose.Schema(
       ref: "User",
       required: true
     },
+    archivedInstructorName: {
+      type: String,
+      trim: true,
+      default: ""
+    },
     level: {
       type: String,
       enum: ["Beginner", "Intermediate", "Advanced"],
@@ -99,6 +143,10 @@ const courseSchema = new mongoose.Schema(
     },
     lessons: {
       type: [legacyLessonSchema],
+      default: []
+    },
+    notes: {
+      type: [courseNoteSchema],
       default: []
     },
     completionRules: {

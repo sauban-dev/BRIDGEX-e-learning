@@ -4,14 +4,16 @@ import {
   Enrollment,
   Quiz,
   QuizAttempt,
-  Review
+  Review,
+  Settings
 } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { invalidateCachePrefix } from "../utils/cache.js";
 import {
   countCourseLessons,
   flattenLessons,
-  normalizeCourseModules
+  normalizeCourseModules,
+  normalizeCourseNotes
 } from "../utils/courseModules.js";
 import {
   buildCertificatePdfBuffer,
@@ -73,7 +75,7 @@ export async function myCourses(req, res) {
     Enrollment.find({ student: req.user._id })
       .populate({
         path: "course",
-        select: "title description category lessons modules",
+        select: "title description category lessons modules thumbnail",
         populate: { path: "category", select: "name" }
       })
       .sort({ enrolledAt: -1 })
@@ -92,6 +94,7 @@ export async function myCourses(req, res) {
         id: String(e.course._id),
         title: e.course.title,
         tag: categoryTag(e.course.category?.name || ""),
+        thumbnail: e.course.thumbnail || "",
         progress: e.progress,
         status: e.status,
         completedCount: e.completedLessons?.length || 0,
@@ -106,7 +109,7 @@ export async function myCourses(req, res) {
 export async function catalog(req, res) {
   const [courses, myEnrollments] = await Promise.all([
     Course.find({ status: "published" })
-      .select("title level category lessons modules instructor price")
+      .select("title description level category lessons modules instructor price thumbnail")
       .populate("category", "name")
       .populate("instructor", "name")
       .sort({ createdAt: -1 })
@@ -120,10 +123,12 @@ export async function catalog(req, res) {
     courses.map((c) => ({
       id: String(c._id),
       title: c.title,
+      description: c.description || "",
       category: c.category?.name || "General",
       instructor: c.instructor?.name || "BridgeX Instructor",
       level: c.level,
       price: c.price || 0,
+      thumbnail: c.thumbnail || "",
       modules: countCourseLessons(c),
       enrolled: enrolledIds.has(String(c._id))
     }))
@@ -178,15 +183,15 @@ export async function getCourseLearning(req, res) {
     throw new ApiError(403, "You must enroll in this course before accessing lessons.");
   }
 
-  const [course, quizzes, cert, myReview] = await Promise.all([
+  const [course, quizzes, cert, myReview, settings] = await Promise.all([
     Course.findById(req.params.id)
-      .select("-thumbnail")
       .populate("category", "name")
       .populate("instructor", "name")
       .lean(),
     Quiz.find({ course: req.params.id }).sort({ order: 1, createdAt: 1 }).lean(),
     Certificate.findOne({ student: req.user._id, course: req.params.id }).lean(),
-    Review.findOne({ student: req.user._id, course: req.params.id }).lean()
+    Review.findOne({ student: req.user._id, course: req.params.id }).lean(),
+    Settings.getPlatformSettings()
   ]);
 
   if (!course) {
@@ -194,6 +199,7 @@ export async function getCourseLearning(req, res) {
   }
 
   const modules = normalizeCourseModules(course);
+  const notes = normalizeCourseNotes(course);
   const flatLessons = flattenLessons(modules);
   const completedSet = new Set(
     (enrollment.completedLessons || []).filter((id) =>
@@ -246,15 +252,17 @@ export async function getCourseLearning(req, res) {
       title: course.title,
       description: course.description || "",
       level: course.level,
+      thumbnail: course.thumbnail || "",
       category: course.category?.name || "General",
-      instructor: course.instructor?.name || "BridgeX Instructor",
+      instructor: course.instructor?.name || course.archivedInstructorName || "BridgeX Instructor",
       objectives: course.objectives || [],
       requirements: course.requirements || [],
       completionRules: {
         requireAllLessons: course.completionRules?.requireAllLessons !== false,
         requireQuizPass: course.completionRules?.requireQuizPass !== false
       },
-      modules
+      modules,
+      notes
     },
     enrollment: {
       id: String(enrollment._id),
@@ -270,11 +278,15 @@ export async function getCourseLearning(req, res) {
       ? {
           certId: cert.certId,
           status: cert.status,
-          issuedAt: cert.issuedAt
+          issuedAt: cert.issuedAt,
+          studentName: cert.studentName || req.user.name,
+          courseTitle: cert.courseTitle || course.title,
+          instructorName: cert.instructorName || course.instructor?.name || "BridgeX Instructor",
+          signatories: settings.certificateSignatories
         }
       : null,
     myReview: myReview
-      ? { rating: myReview.rating, comment: myReview.comment }
+      ? { id: String(myReview._id), rating: myReview.rating, comment: myReview.comment, createdAt: myReview.createdAt }
       : null
   });
 }
@@ -391,6 +403,19 @@ export async function reviewCourse(req, res) {
       comment: review.comment
     }
   });
+}
+
+export async function deleteReview(req, res) {
+  const deleted = await Review.findOneAndDelete({
+    student: req.user._id,
+    course: req.params.id
+  });
+  if (!deleted) {
+    throw new ApiError(404, "No review found for this course.");
+  }
+
+  invalidateCachePrefix("stats:");
+  res.json({ ok: true });
 }
 
 export async function listQuizzes(req, res) {
@@ -563,14 +588,17 @@ export async function attemptQuiz(req, res) {
 }
 
 export async function listCertificates(req, res) {
-  const certs = await Certificate.find({ student: req.user._id })
-    .populate({
-      path: "course",
-      select: "title instructor",
-      populate: { path: "instructor", select: "name" }
-    })
-    .sort({ issuedAt: -1 })
-    .lean();
+  const [certs, settings] = await Promise.all([
+    Certificate.find({ student: req.user._id })
+      .populate({
+        path: "course",
+        select: "title instructor",
+        populate: { path: "instructor", select: "name" }
+      })
+      .sort({ issuedAt: -1 })
+      .lean(),
+    Settings.getPlatformSettings()
+  ]);
 
   res.json(
     certs.map((c) => ({
@@ -580,22 +608,26 @@ export async function listCertificates(req, res) {
       instructor:
         c.instructorName || c.course?.instructor?.name || "BridgeX Instructor",
       issuedAt: c.issuedAt,
-      status: c.status
+      status: c.status,
+      signatories: settings.certificateSignatories
     }))
   );
 }
 
 export async function downloadCertificatePdf(req, res) {
-  const cert = await Certificate.findOne({
-    certId: req.params.certId,
-    student: req.user._id
-  })
-    .populate({
-      path: "course",
-      select: "title instructor",
-      populate: { path: "instructor", select: "name" }
+  const [cert, settings] = await Promise.all([
+    Certificate.findOne({
+      certId: req.params.certId,
+      student: req.user._id
     })
-    .lean();
+      .populate({
+        path: "course",
+        select: "title instructor",
+        populate: { path: "instructor", select: "name" }
+      })
+      .lean(),
+    Settings.getPlatformSettings()
+  ]);
 
   if (!cert) {
     throw new ApiError(404, "Certificate not found.");
@@ -610,7 +642,8 @@ export async function downloadCertificatePdf(req, res) {
     courseTitle: cert.courseTitle || cert.course?.title || "BridgeX Course",
     instructorName:
       cert.instructorName || cert.course?.instructor?.name || "BridgeX Instructor",
-    issuedAt: cert.issuedAt
+    issuedAt: cert.issuedAt,
+    signatories: settings.certificateSignatories
   });
 
   res.setHeader("Content-Type", "application/pdf");

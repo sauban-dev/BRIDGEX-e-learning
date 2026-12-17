@@ -18,9 +18,18 @@ import { escapeRegex } from "../utils/escapeRegex.js";
 import { parsePagination } from "../utils/pagination.js";
 import { recordLog } from "../services/logService.js";
 import { getAdminStats, getAdminAnalytics } from "../services/statsService.js";
+import { deleteStoredFile } from "../services/storageService.js";
 
 const avg = (arr) =>
   arr.length ? Math.round(arr.reduce((sum, n) => sum + n, 0) / arr.length) : 0;
+
+function safeThumbnailForList(thumbnail = "") {
+  if (!thumbnail) return "";
+  if (thumbnail.startsWith("/api/media/") || thumbnail.startsWith("http")) {
+    return thumbnail;
+  }
+  return thumbnail.length <= 25000 ? thumbnail : "";
+}
 
 function formatCourseRow(course, enrollmentCount = 0) {
   return {
@@ -34,12 +43,27 @@ function formatCourseRow(course, enrollmentCount = 0) {
     level: course.level,
     status: course.status,
     submittedAt: course.submittedAt || course.createdAt,
-    thumbnail: course.thumbnail || "",
+    thumbnail: safeThumbnailForList(course.thumbnail),
     rejectionReason: course.rejectionReason || "",
-    instructor: course.instructor?.name || "Unknown",
+    instructor: course.archivedInstructorName || course.instructor?.name || "Unknown",
     category: course.category?.name || "Uncategorised",
     enrollments: enrollmentCount
   };
+}
+
+function cleanupCourseStoredMedia(course) {
+  if (course.thumbnail && course.thumbnail.startsWith("/api/media/thumbnails/")) {
+    deleteStoredFile("thumbnails", course.thumbnail.split("/").pop());
+  }
+  for (const note of course.notes || []) {
+    if (note.fileName) deleteStoredFile("notes", note.fileName);
+  }
+  for (const mod of course.modules || []) {
+    for (const les of mod.lessons || []) {
+      if (les.videoFile?.fileName) deleteStoredFile("videos", les.videoFile.fileName);
+      if (les.pdfNote?.fileName) deleteStoredFile("notes", les.pdfNote.fileName);
+    }
+  }
 }
 
 export async function stats(_req, res) {
@@ -99,7 +123,14 @@ export async function updateSettings(req, res) {
   settings.requireApproval = req.body.requireApproval;
   settings.emailNotifications = req.body.emailNotifications;
   settings.maintenanceMode = req.body.maintenanceMode;
+  if (req.body.certificateSignatories) {
+    settings.certificateSignatories = {
+      ...settings.certificateSignatories?.toObject?.(),
+      ...req.body.certificateSignatories
+    };
+  }
   await settings.save();
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, "Updated platform settings");
   res.json(settings.toJSON());
 }
@@ -108,7 +139,7 @@ export async function listStudents(req, res) {
   const { q, status } = req.query;
   const { limit, skip } = parsePagination(req.query, 10);
 
-  const filter = { role: "student" };
+  const filter = { role: "student", isDeleted: { $ne: true } };
   if (status === "active") filter.active = true;
   if (status === "inactive") filter.active = false;
   if (q) {
@@ -152,7 +183,7 @@ export async function listStudents(req, res) {
 
 export async function createStudent(req, res) {
   const email = req.body.email.toLowerCase();
-  const existing = await User.findOne({ email }).lean();
+  const existing = await User.findOne({ email, isDeleted: { $ne: true } }).lean();
   if (existing) {
     throw new ApiError(409, "A user with this email already exists.");
   }
@@ -166,6 +197,7 @@ export async function createStudent(req, res) {
     active: true
   });
 
+  invalidateCachePrefix("stats:");
   await recordLog("Student registration", req.user.name, `Admin registered ${student.name}`);
 
   res.status(201).json({
@@ -180,11 +212,54 @@ export async function createStudent(req, res) {
   });
 }
 
+export async function deleteStudent(req, res) {
+  const student = await User.findOne({
+    _id: req.params.id,
+    role: "student",
+    isDeleted: { $ne: true }
+  });
+  if (!student) {
+    throw new ApiError(404, "Student account not found.");
+  }
+
+  const originalEmail = student.email;
+  const originalName = student.name;
+
+  // Preserve historical certificates with studentName snapshot while cleaning active records.
+  await Promise.all([
+    Certificate.updateMany(
+      { student: student._id, $or: [{ studentName: "" }, { studentName: { $exists: false } }] },
+      { $set: { studentName: originalName } }
+    ),
+    Enrollment.deleteMany({ student: student._id }),
+    QuizAttempt.deleteMany({ student: student._id }),
+    Review.deleteMany({ student: student._id })
+  ]);
+
+  student.isDeleted = true;
+  student.active = false;
+  student.deletedAt = new Date();
+  student.deletedBy = req.user._id;
+  student.email = `deleted_${student._id}_${originalEmail}`;
+  student.googleId = undefined;
+  student.phone = "";
+  await student.save();
+
+  invalidateCachePrefix("stats:");
+  await recordLog(
+    "Admin action",
+    req.user.name,
+    `Deleted student account ${originalName} (${originalEmail})`
+  );
+
+  res.json({ ok: true });
+}
+
 export async function listInstructors(req, res) {
   const { q, status } = req.query;
   const { limit, skip } = parsePagination(req.query, 10);
 
-  const filter = { role: "instructor" };
+  const filter = { role: "instructor", isDeleted: { $ne: true } };
   if (status === "active") filter.active = true;
   if (status === "inactive") filter.active = false;
   if (q) {
@@ -237,8 +312,71 @@ export async function listInstructors(req, res) {
   res.json({ items, total });
 }
 
+export async function deleteInstructor(req, res) {
+  const instructor = await User.findOne({
+    _id: req.params.id,
+    role: "instructor",
+    isDeleted: { $ne: true }
+  });
+  if (!instructor) {
+    throw new ApiError(404, "Instructor account not found.");
+  }
+
+  const originalEmail = instructor.email;
+  const originalName = instructor.name;
+
+  const instCourses = await Course.find({ instructor: instructor._id });
+  for (const course of instCourses) {
+    const [enrCount, certCount] = await Promise.all([
+      Enrollment.countDocuments({ course: course._id }),
+      Certificate.countDocuments({ course: course._id })
+    ]);
+
+    if (enrCount === 0 && certCount === 0) {
+      const quizzes = await Quiz.find({ course: course._id }).select("_id").lean();
+      const quizIds = quizzes.map((q) => q._id);
+      await Promise.all([
+        Review.deleteMany({ course: course._id }),
+        quizIds.length ? QuizAttempt.deleteMany({ quiz: { $in: quizIds } }) : Promise.resolve(),
+        Quiz.deleteMany({ course: course._id }),
+        Course.deleteOne({ _id: course._id })
+      ]);
+      cleanupCourseStoredMedia(course);
+    } else {
+      // Preserve academic records & active enrollments; reassign custodian to admin and unpublish.
+      await Certificate.updateMany(
+        { course: course._id, $or: [{ instructorName: "" }, { instructorName: { $exists: false } }] },
+        { $set: { instructorName: originalName } }
+      );
+      course.archivedInstructorName = originalName;
+      course.instructor = req.user._id;
+      course.status = "draft";
+      await course.save();
+    }
+  }
+
+  instructor.isDeleted = true;
+  instructor.active = false;
+  instructor.canCreate = false;
+  instructor.deletedAt = new Date();
+  instructor.deletedBy = req.user._id;
+  instructor.email = `deleted_${instructor._id}_${originalEmail}`;
+  instructor.googleId = undefined;
+  instructor.phone = "";
+  await instructor.save();
+
+  invalidateCachePrefix("stats:");
+  await recordLog(
+    "Admin action",
+    req.user.name,
+    `Deleted instructor account ${originalName} (${originalEmail})`
+  );
+
+  res.json({ ok: true });
+}
+
 export async function getUserDetail(req, res) {
-  const user = await User.findById(req.params.id).lean();
+  const user = await User.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).lean();
   if (!user || user.role === "admin") {
     throw new ApiError(404, "User not found.");
   }
@@ -248,7 +386,7 @@ export async function getUserDetail(req, res) {
       Enrollment.find({ student: user._id })
         .populate({
           path: "course",
-          select: "title instructor",
+          select: "title instructor archivedInstructorName",
           populate: { path: "instructor", select: "name" }
         })
         .sort({ enrolledAt: -1 })
@@ -268,7 +406,7 @@ export async function getUserDetail(req, res) {
       enrolledAt: e.enrolledAt,
       student: user.name,
       course: e.course?.title || "Deleted course",
-      instructor: e.course?.instructor?.name || "Unknown"
+      instructor: e.course?.archivedInstructorName || e.course?.instructor?.name || "Unknown"
     }));
 
     const reviews = reviewsRaw.map((r) => ({
@@ -341,13 +479,24 @@ export async function toggleUserStatus(req, res) {
   if (String(req.user._id) === req.params.id) {
     throw new ApiError(400, "You cannot deactivate your own account.");
   }
-  const user = await User.findById(req.params.id);
+  const user = await User.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
   if (!user) {
     throw new ApiError(404, "User not found.");
+  }
+  if (user.role === "admin" && !req.body.active) {
+    const activeAdminCount = await User.countDocuments({
+      role: "admin",
+      active: true,
+      isDeleted: { $ne: true }
+    });
+    if (activeAdminCount <= 1) {
+      throw new ApiError(400, "Cannot deactivate the last active administrator.");
+    }
   }
   user.active = req.body.active;
   await user.save();
 
+  invalidateCachePrefix("stats:");
   await recordLog(
     "Admin action",
     req.user.name,
@@ -357,7 +506,11 @@ export async function toggleUserStatus(req, res) {
 }
 
 export async function toggleInstructorAccess(req, res) {
-  const user = await User.findOne({ _id: req.params.id, role: "instructor" });
+  const user = await User.findOne({
+    _id: req.params.id,
+    role: "instructor",
+    isDeleted: { $ne: true }
+  });
   if (!user) {
     throw new ApiError(404, "Instructor not found.");
   }
@@ -390,7 +543,11 @@ export async function listCourses(req, res) {
 
   if (q) {
     const regex = new RegExp(escapeRegex(q), "i");
-    const matchingInstructors = await User.find({ role: "instructor", name: regex })
+    const matchingInstructors = await User.find({
+      role: "instructor",
+      isDeleted: { $ne: true },
+      name: regex
+    })
       .select("_id")
       .lean();
     const instructorIds = matchingInstructors.map((u) => u._id);
@@ -402,7 +559,6 @@ export async function listCourses(req, res) {
 
   const [courses, total] = await Promise.all([
     Course.find(filter)
-      .select("-thumbnail")
       .populate("category", "name")
       .populate("instructor", "name")
       .sort({ submittedAt: -1, createdAt: -1 })
@@ -451,6 +607,7 @@ export async function updateCourse(req, res) {
   ]);
   const count = await Enrollment.countDocuments({ course: course._id });
 
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Edited course ${course.title}`);
   res.json(formatCourseRow(course, count));
 }
@@ -472,6 +629,8 @@ export async function deleteCourse(req, res) {
     Quiz.deleteMany({ course: course._id }),
     Course.deleteOne({ _id: course._id })
   ]);
+
+  cleanupCourseStoredMedia(course);
   invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Deleted course ${course.title}`);
   res.json({ ok: true });
@@ -495,6 +654,7 @@ export async function approveCourse(req, res) {
   ]);
   const count = await Enrollment.countDocuments({ course: course._id });
 
+  invalidateCachePrefix("stats:");
   await recordLog("Course approval", req.user.name, `Approved ${course.title}`);
   res.json(formatCourseRow(course, count));
 }
@@ -517,6 +677,7 @@ export async function rejectCourse(req, res) {
   ]);
   const count = await Enrollment.countDocuments({ course: course._id });
 
+  invalidateCachePrefix("stats:");
   await recordLog(
     "Course approval",
     req.user.name,
@@ -542,6 +703,7 @@ export async function publishCourse(req, res) {
   ]);
   const count = await Enrollment.countDocuments({ course: course._id });
 
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Published ${course.title}`);
   res.json(formatCourseRow(course, count));
 }
@@ -563,6 +725,7 @@ export async function unpublishCourse(req, res) {
   ]);
   const count = await Enrollment.countDocuments({ course: course._id });
 
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Unpublished ${course.title}`);
   res.json(formatCourseRow(course, count));
 }
@@ -607,6 +770,7 @@ export async function createCategory(req, res) {
     throw new ApiError(409, "A category with this name already exists.");
   }
   const cat = await Category.create({ name: req.body.name });
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Created category ${cat.name}`);
   res.status(201).json({ ok: true, category: { id: cat.id, name: cat.name, courses: 0 } });
 }
@@ -627,6 +791,7 @@ export async function updateCategory(req, res) {
 
   cat.name = req.body.name;
   await cat.save();
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Renamed category to ${cat.name}`);
   res.json({ ok: true });
 }
@@ -641,6 +806,7 @@ export async function deleteCategory(req, res) {
     throw new ApiError(400, "This category has courses. Move or delete them first.");
   }
   await Category.deleteOne({ _id: cat._id });
+  invalidateCachePrefix("stats:");
   await recordLog("Admin action", req.user.name, `Deleted category ${cat.name}`);
   res.json({ ok: true });
 }
@@ -675,7 +841,7 @@ export async function listEnrollments(req, res) {
       .populate("student", "name")
       .populate({
         path: "course",
-        select: "title instructor",
+        select: "title instructor archivedInstructorName",
         populate: { path: "instructor", select: "name" }
       })
       .sort({ enrolledAt: -1 })
@@ -695,7 +861,7 @@ export async function listEnrollments(req, res) {
       enrolledAt: e.enrolledAt,
       student: e.student?.name || "Unknown",
       course: e.course?.title || "Deleted course",
-      instructor: e.course?.instructor?.name || "Unknown"
+      instructor: e.course?.archivedInstructorName || e.course?.instructor?.name || "Unknown"
     })),
     total
   });
@@ -724,7 +890,7 @@ export async function listQuizzes(req, res) {
     Quiz.find(filter)
       .populate({
         path: "course",
-        select: "title instructor",
+        select: "title instructor archivedInstructorName",
         populate: { path: "instructor", select: "name" }
       })
       .sort({ createdAt: -1 })
@@ -756,7 +922,8 @@ export async function listQuizzes(req, res) {
         questions: Array.isArray(qz.questions) ? qz.questions.length : 0,
         passScore: qz.passScore,
         course: qz.course?.title || "Deleted course",
-        instructor: qz.course?.instructor?.name || "Unknown",
+        instructor:
+          qz.course?.archivedInstructorName || qz.course?.instructor?.name || "Unknown",
         attempts: list.length,
         avgScore: avg(list.map((a) => (a.score / a.total) * 100)),
         passRate: avg(
@@ -805,6 +972,8 @@ export async function listCertificates(req, res) {
     ]);
     filter.$or = [
       { certId: regex },
+      { studentName: regex },
+      { courseTitle: regex },
       { student: { $in: students.map((s) => s._id) } },
       { course: { $in: courses.map((c) => c._id) } }
     ];
@@ -869,6 +1038,7 @@ export async function updateCertificateStatus(req, res) {
   cert.status = req.body.status;
   await cert.save();
 
+  invalidateCachePrefix("stats:");
   await recordLog(
     "Admin action",
     req.user.name,
@@ -878,7 +1048,7 @@ export async function updateCertificateStatus(req, res) {
 }
 
 export async function listReviews(req, res) {
-  const { q, rating, status } = req.query;
+  const { q, rating, status, course } = req.query;
   const { limit, skip } = parsePagination(req.query, 10);
 
   const filter = {};
@@ -888,6 +1058,22 @@ export async function listReviews(req, res) {
   }
   if (status === "hidden") filter.hidden = true;
   if (status === "visible") filter.hidden = false;
+
+  if (course && course !== "all") {
+    if (/^[0-9a-fA-F]{24}$/.test(course)) {
+      filter.course = course;
+    } else {
+      const courseDoc = await Course.findOne({
+        title: new RegExp(`^${escapeRegex(course)}$`, "i")
+      })
+        .select("_id")
+        .lean();
+      if (!courseDoc) {
+        return res.json({ items: [], total: 0 });
+      }
+      filter.course = courseDoc._id;
+    }
+  }
 
   if (q) {
     const regex = new RegExp(escapeRegex(q), "i");
@@ -953,6 +1139,7 @@ export async function moderateReview(req, res) {
   });
   await review.save();
 
+  invalidateCachePrefix("stats:");
   await recordLog(
     "Admin action",
     req.user.name,
@@ -964,11 +1151,13 @@ export async function moderateReview(req, res) {
 }
 
 export async function listInquiries(req, res) {
-  const { q, status } = req.query;
+  const { q, status, read } = req.query;
   const { limit, skip } = parsePagination(req.query, 10);
 
   const filter = {};
   if (status && status !== "all") filter.status = status;
+  if (read === "read") filter.isRead = true;
+  if (read === "unread") filter.isRead = { $ne: true };
   if (q) {
     const regex = new RegExp(escapeRegex(q), "i");
     filter.$or = [
@@ -989,12 +1178,40 @@ export async function listInquiries(req, res) {
       id: String(i._id),
       name: i.name,
       email: i.email,
+      phone: i.phone || "",
       subject: i.subject,
       message: i.message,
+      isRead: Boolean(i.isRead),
+      readAt: i.readAt || null,
       createdAt: i.createdAt,
       status: i.status
     })),
     total
+  });
+}
+
+export async function getInquiryDetail(req, res) {
+  const inquiry = await Inquiry.findById(req.params.id);
+  if (!inquiry) {
+    throw new ApiError(404, "Inquiry not found.");
+  }
+  if (!inquiry.isRead) {
+    inquiry.isRead = true;
+    inquiry.readAt = new Date();
+    await inquiry.save();
+    invalidateCachePrefix("stats:");
+  }
+  res.json({
+    id: inquiry.id,
+    name: inquiry.name,
+    email: inquiry.email,
+    phone: inquiry.phone || "",
+    subject: inquiry.subject,
+    message: inquiry.message,
+    isRead: inquiry.isRead,
+    readAt: inquiry.readAt,
+    createdAt: inquiry.createdAt,
+    status: inquiry.status
   });
 }
 
@@ -1003,13 +1220,38 @@ export async function updateInquiryStatus(req, res) {
   if (!inquiry) {
     throw new ApiError(404, "Inquiry not found.");
   }
-  inquiry.status = req.body.status;
+  const updates = [];
+  if (req.body.status !== undefined) {
+    inquiry.status = req.body.status;
+    updates.push(`status=${inquiry.status}`);
+  }
+  if (req.body.isRead !== undefined) {
+    inquiry.isRead = req.body.isRead;
+    inquiry.readAt = req.body.isRead ? new Date() : null;
+    updates.push(req.body.isRead ? "marked as read" : "marked as unread");
+  }
   await inquiry.save();
 
+  invalidateCachePrefix("stats:");
   await recordLog(
     "Admin action",
     req.user.name,
-    `Marked inquiry "${inquiry.subject}" as ${inquiry.status}`
+    `Updated inquiry "${inquiry.subject}" (${updates.join(", ")})`
+  );
+  res.json({ ok: true, isRead: inquiry.isRead, status: inquiry.status });
+}
+
+export async function deleteInquiry(req, res) {
+  const inquiry = await Inquiry.findById(req.params.id);
+  if (!inquiry) {
+    throw new ApiError(404, "Inquiry not found.");
+  }
+  await Inquiry.deleteOne({ _id: inquiry._id });
+  invalidateCachePrefix("stats:");
+  await recordLog(
+    "Admin action",
+    req.user.name,
+    `Deleted contact message from ${inquiry.email} (${inquiry.subject})`
   );
   res.json({ ok: true });
 }

@@ -8,7 +8,8 @@ import {
   coursesQuerySchema,
   createInquirySchema,
   createLeadSchema,
-  publicCertParamSchema
+  publicCertParamSchema,
+  publicCourseIdParamSchema
 } from "../validators/publicValidators.js";
 
 const router = Router();
@@ -21,6 +22,12 @@ router.get(
   "/courses",
   validate({ query: coursesQuerySchema }),
   asyncHandler(publicController.listCourses)
+);
+
+router.get(
+  "/courses/:id",
+  validate({ params: publicCourseIdParamSchema }),
+  asyncHandler(publicController.getPublicCourseDetail)
 );
 
 router.get(

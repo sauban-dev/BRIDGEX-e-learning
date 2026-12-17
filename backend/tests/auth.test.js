@@ -1,6 +1,9 @@
 import request from "supertest";
 import bcrypt from "bcryptjs";
+import { jest } from "@jest/globals";
+import { OAuth2Client } from "google-auth-library";
 import { createApp } from "../src/app.js";
+import { resetEnvCache } from "../src/config/env.js";
 import { Settings, User } from "../src/models/index.js";
 import { clearTestDB, setupTestDB, teardownTestDB } from "./setup.js";
 
@@ -210,5 +213,98 @@ describe("Auth & Health API", () => {
       .get("/api/admin/stats")
       .set("Authorization", `Bearer ${reg.body.token}`);
     expect(wrongRole.status).toBe(403);
+  });
+
+  test("handles independent Google accounts per role without merging or escalating to admin", async () => {
+    process.env.GOOGLE_CLIENT_ID = "test-client-id.apps.googleusercontent.com";
+    resetEnvCache();
+
+    const adminHash = await bcrypt.hash("AdminPass123!", 10);
+    await User.create({
+      name: "Admin Account",
+      email: "admin-c@gmail.com",
+      passwordHash: adminHash,
+      role: "admin",
+      active: true
+    });
+
+    const spy = jest.spyOn(OAuth2Client.prototype, "verifyIdToken").mockImplementation(
+      async ({ idToken }) => {
+        const profiles = {
+          "tok-student-valid": {
+            sub: "google-sub-student-a",
+            email: "student-a@gmail.com",
+            email_verified: true,
+            name: "Same Name"
+          },
+          "tok-instructor-valid": {
+            sub: "google-sub-inst-b",
+            email: "instructor-b@gmail.com",
+            email_verified: true,
+            name: "Same Name"
+          },
+          "tok-admin-valid": {
+            sub: "google-sub-admin-c",
+            email: "admin-c@gmail.com",
+            email_verified: true,
+            name: "Admin Account"
+          },
+          "tok-unknown-admin-valid": {
+            sub: "google-sub-attacker",
+            email: "attacker@gmail.com",
+            email_verified: true,
+            name: "Attacker"
+          }
+        };
+        return { getPayload: () => profiles[idToken] };
+      }
+    );
+
+    try {
+      // Student Gmail A signs up via Google
+      const sRes = await request(app).post("/api/auth/google").send({
+        credential: "tok-student-valid",
+        role: "student"
+      });
+      expect(sRes.status).toBe(200);
+      expect(sRes.body.user.role).toBe("student");
+      expect(sRes.body.user.email).toBe("student-a@gmail.com");
+
+      // Instructor Gmail B with identical display name creates a separate account
+      const iRes = await request(app).post("/api/auth/google").send({
+        credential: "tok-instructor-valid",
+        role: "instructor"
+      });
+      expect(iRes.status).toBe(200);
+      expect(iRes.body.user.role).toBe("instructor");
+      expect(iRes.body.user.email).toBe("instructor-b@gmail.com");
+      expect(iRes.body.user.id).not.toBe(sRes.body.user.id);
+
+      // Role mismatch must be rejected
+      const mismatch = await request(app).post("/api/auth/google").send({
+        credential: "tok-student-valid",
+        role: "instructor"
+      });
+      expect(mismatch.status).toBe(403);
+
+      // Existing Admin Gmail C succeeds on admin portal
+      const aRes = await request(app).post("/api/auth/google").send({
+        credential: "tok-admin-valid",
+        role: "admin"
+      });
+      expect(aRes.status).toBe(200);
+      expect(aRes.body.user.role).toBe("admin");
+
+      // Unknown Gmail cannot gain admin access
+      const attackRes = await request(app).post("/api/auth/google").send({
+        credential: "tok-unknown-admin-valid",
+        role: "admin"
+      });
+      expect(attackRes.status).toBe(403);
+    } finally {
+      spy.mockRestore();
+      delete process.env.GOOGLE_CLIENT_ID;
+      resetEnvCache();
+    }
   });
 });

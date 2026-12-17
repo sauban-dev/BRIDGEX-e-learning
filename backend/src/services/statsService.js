@@ -82,10 +82,11 @@ export async function getAdminStats() {
     totalEnrollments,
     certificatesIssued,
     totalReviews,
-    newInquiries
+    newInquiries,
+    unreadInquiries
   ] = await Promise.all([
     User.aggregate([
-      { $match: { role: { $in: ["student", "instructor"] } } },
+      { $match: { role: { $in: ["student", "instructor"] }, isDeleted: { $ne: true } } },
       { $group: { _id: "$role", count: { $sum: 1 } } }
     ]),
     Course.aggregate([
@@ -101,7 +102,8 @@ export async function getAdminStats() {
     Enrollment.countDocuments(),
     Certificate.countDocuments(),
     Review.countDocuments(),
-    Inquiry.countDocuments({ status: "new" })
+    Inquiry.countDocuments({ status: "new" }),
+    Inquiry.countDocuments({ isRead: { $ne: true } })
   ]);
 
   const roleMap = new Map(userCounts.map((u) => [u._id, u.count]));
@@ -116,7 +118,8 @@ export async function getAdminStats() {
     totalEnrollments,
     certificatesIssued,
     totalReviews,
-    newInquiries
+    newInquiries,
+    unreadInquiries
   };
 
   return setCache("stats:admin:summary", result, 15000);
@@ -140,6 +143,7 @@ export async function getAdminAnalytics() {
       {
         $match: {
           role: { $in: ["student", "instructor"] },
+          isDeleted: { $ne: true },
           createdAt: { $gte: startDate }
         }
       },

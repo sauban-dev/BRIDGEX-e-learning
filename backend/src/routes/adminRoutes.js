@@ -57,11 +57,21 @@ router.post(
   validate({ body: adminCreateStudentSchema }),
   asyncHandler(adminController.createStudent)
 );
+router.delete(
+  "/students/:id",
+  validate({ params: idParamSchema }),
+  asyncHandler(adminController.deleteStudent)
+);
 
 router.get(
   "/instructors",
   validate({ query: listQuerySchema }),
   asyncHandler(adminController.listInstructors)
+);
+router.delete(
+  "/instructors/:id",
+  validate({ params: idParamSchema }),
+  asyncHandler(adminController.deleteInstructor)
 );
 
 router.get(
@@ -191,10 +201,20 @@ router.get(
   validate({ query: listQuerySchema }),
   asyncHandler(adminController.listInquiries)
 );
+router.get(
+  "/inquiries/:id",
+  validate({ params: idParamSchema }),
+  asyncHandler(adminController.getInquiryDetail)
+);
 router.patch(
   "/inquiries/:id",
   validate({ params: idParamSchema, body: updateInquiryStatusSchema }),
   asyncHandler(adminController.updateInquiryStatus)
+);
+router.delete(
+  "/inquiries/:id",
+  validate({ params: idParamSchema }),
+  asyncHandler(adminController.deleteInquiry)
 );
 
 router.get(

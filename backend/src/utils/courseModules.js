@@ -7,17 +7,25 @@ export function normalizeCourseModules(course) {
         title: mod.title || `Module ${mIdx + 1}`,
         description: mod.description || "",
         order: mod.order ?? mIdx,
-        lessons: (mod.lessons || []).map((lesson, lIdx) => ({
-          id: lesson._id ? String(lesson._id) : `mod-${mIdx}-les-${lIdx}`,
-          title: lesson.title || `Lesson ${lIdx + 1}`,
-          videoUrl: lesson.videoUrl || lesson.video || "",
-          description: lesson.description || "",
-          duration: lesson.duration || "",
-          resources: (lesson.resources || []).map((r) => ({
-            title: r.title,
-            url: r.url
-          }))
-        }))
+        lessons: (mod.lessons || []).map((lesson, lIdx) => {
+          const hasRecorded = Boolean(lesson.videoFile?.fileName);
+          const contentType = hasRecorded ? "recorded_video" : "external_url";
+
+          return {
+            id: lesson._id ? String(lesson._id) : `mod-${mIdx}-les-${lIdx}`,
+            title: lesson.title || `Video Lesson ${lIdx + 1}`,
+            contentType,
+            videoSource: hasRecorded ? "upload" : "url",
+            videoUrl: lesson.videoUrl || lesson.video || "",
+            videoFile: hasRecorded ? lesson.videoFile : null,
+            description: lesson.description || "",
+            duration: lesson.duration || "",
+            resources: (lesson.resources || []).map((r) => ({
+              title: r.title,
+              url: r.url
+            }))
+          };
+        })
       }));
   }
 
@@ -35,13 +43,33 @@ export function normalizeCourseModules(course) {
       lessons: legacyLessons.map((lesson, idx) => ({
         id: `legacy-${idx}`,
         title: lesson.title || `Lesson ${idx + 1}`,
+        contentType: lesson.video ? "external_url" : "text",
         videoUrl: lesson.video || "",
+        videoFile: null,
+        pdfNote: null,
         description: "",
         duration: "",
         resources: []
       }))
     }
   ];
+}
+
+export function normalizeCourseNotes(course) {
+  return (course?.notes || []).map((n) => ({
+    id: n._id ? String(n._id) : String(n.id || ""),
+    title: n.title,
+    description: n.description || "",
+    scope: n.scope || "course",
+    moduleId: n.moduleId || "",
+    lessonId: n.lessonId || "",
+    fileName: n.fileName,
+    originalName: n.originalName || n.fileName,
+    mimeType: n.mimeType || "application/pdf",
+    size: n.size || 0,
+    url: n.url || "",
+    createdAt: n.createdAt
+  }));
 }
 
 export function flattenLessons(modules) {

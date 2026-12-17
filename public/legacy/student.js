@@ -63,6 +63,9 @@ document.querySelectorAll('.logout, #profMenu a[href="/login"]').forEach(link =>
         try {
             await fetch("/api/auth/logout", { method: "POST" });
         } catch {}
+        try {
+            window.google?.accounts?.id?.disableAutoSelect?.();
+        } catch {}
         window.BX.auth.clearAuth();
         window.location.assign("/login?role=student");
     });
@@ -204,6 +207,99 @@ let cat = "All";
 let q = "";
 let tab = "progress";
 
+
+function courseThumbHtml(course, index) {
+    const bg = colors[index % 4];
+    const fallback = `<div style="width:100%;height:100%;display:${course.thumbnail ? "none" : "flex"};align-items:center;justify-content:center;color:#ffffff;font-size:1.8rem;"><i class="fa-solid fa-graduation-cap"></i></div>`;
+    if (course.thumbnail) {
+        return `<div class="thumb" style="background:${bg};padding:0;overflow:hidden;"><img src="${esc(course.thumbnail)}" alt="${esc(course.title)}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">${fallback}</div>`;
+    }
+    return `<div class="thumb" style="background:${bg}">${fallback}</div>`;
+}
+
+function openCertificatePreviewModal(cert) {
+    document.getElementById("bxCertPreviewModal")?.remove();
+    const sig = cert.signatories || {};
+    const modal = document.createElement("div");
+    modal.id = "bxCertPreviewModal";
+    modal.style.cssText =
+        "position:fixed;inset:0;background:rgba(4,36,107,0.72);z-index:240;display:grid;place-items:center;padding:16px";
+    modal.innerHTML = `
+        <div style="width:min(880px,100%);max-height:94vh;overflow-y:auto">
+            <div style="background:#04246B;border-radius:12px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.35);display:grid;grid-template-columns:1fr 90px;grid-template-rows:88px 1fr;min-height:490px;">
+                <div style="grid-column:1/3;grid-row:1;display:flex;justify-content:space-between;align-items:center;padding-left:36px;overflow:hidden;">
+                    <span style="color:#fff;font-size:1.75rem;font-weight:800;">BridgeX</span>
+                    <div style="display:flex;align-items:stretch;height:100%;">
+                        <div style="width:86px;background:#04246B;position:relative;">
+                            <div style="position:absolute;width:64px;height:64px;border-radius:50%;background:#58B8EB;top:-10px;left:0;"></div>
+                            <div style="position:absolute;width:54px;height:54px;background:#FFD100;bottom:0;right:0;"></div>
+                        </div>
+                        <div style="width:86px;background:#04246B;display:grid;place-items:center;">
+                            <div style="width:68px;height:68px;border-radius:50%;border:20px solid #F57C00;"></div>
+                        </div>
+                        <div style="width:90px;background:#FFD100;display:grid;place-items:center;">
+                            <div style="width:76px;height:76px;border-radius:50%;background:#04246B;display:grid;place-items:center;color:#FFD100;font-size:2rem;">✦</div>
+                        </div>
+                    </div>
+                </div>
+                <div style="grid-column:1;grid-row:2;background:#FFFFFF;border-top-left-radius:26px;border-bottom-right-radius:34px;padding:34px 42px 24px;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div>
+                        <h1 style="margin:0;font-size:2.5rem;font-weight:800;color:#2B3990;line-height:1;">CERTIFICATE</h1>
+                        <div style="color:#F57C00;font-size:1rem;font-weight:600;letter-spacing:1.5px;margin-top:4px;">OF COMPLETION</div>
+                        <div style="display:flex;align-items:center;gap:14px;margin:16px 0 20px;">
+                            <div style="flex:1;height:1px;background:#9CA3AF;"></div>
+                            <div style="width:52px;height:52px;border-radius:50%;background:#063A7D;border:4px solid #D9B24C;display:grid;place-items:center;color:#FFD100;font-weight:800;">★</div>
+                        </div>
+                        <div style="font-size:0.84rem;font-weight:600;letter-spacing:0.6px;color:#1F2430;margin-bottom:6px;">THIS CERTIFICATE IS PROUDLY PRESENTED TO</div>
+                        <div style="font-size:2rem;font-weight:800;color:#141B38;margin-bottom:12px;">${esc(cert.studentName || studentUser.name)}</div>
+                        <p style="margin:0;color:#2D3342;line-height:1.55;font-size:0.93rem;">
+                            For successfully completing <strong>${esc(cert.course)}</strong> at ${esc(sig.organizationName || "BridgeX Learning")},
+                            recognizing your dedication, commitment, and enthusiasm towards learning and professional growth. Congratulations on your achievement!
+                        </p>
+                    </div>
+                    <div style="margin-top:24px;">
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:16px;">
+                            <div>
+                                <div style="font-weight:700;color:#141B38;">${esc(sig.leftName || "Shyamjith")}</div>
+                                <div style="font-size:0.82rem;color:#4B5563;">${esc(sig.leftTitle || "Chief Executive Officer")}</div>
+                            </div>
+                            <div>
+                                <div style="font-weight:700;color:#141B38;">${esc(sig.rightName || "Muhammed Souban")}</div>
+                                <div style="font-size:0.82rem;color:#4B5563;">${esc(sig.rightTitle || "Managing Director")}</div>
+                            </div>
+                        </div>
+                        <div style="font-size:0.75rem;color:#64748B;">Certificate ID: ${esc(cert.certId)} · Issued: ${new Date(cert.issuedAt).toLocaleDateString()}</div>
+                    </div>
+                </div>
+                <div style="grid-column:2;grid-row:2;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding-bottom:26px;">
+                    <div style="width:100%;">
+                        <div style="height:44px;background:#58B8EB;border-radius:44px 44px 0 0;"></div>
+                        <div style="height:42px;background:#FFD100;border-radius:44px 44px 0 0;"></div>
+                        <div style="padding:4px 0;background:#04246B;display:grid;gap:6px;">
+                            <div style="height:7px;background:#F57C00;"></div>
+                            <div style="height:7px;background:#F57C00;"></div>
+                            <div style="height:7px;background:#F57C00;"></div>
+                            <div style="height:7px;background:#F57C00;"></div>
+                        </div>
+                        <div style="height:44px;border:18px solid #58B8EB;border-top:0;border-radius:0 0 44px 44px;"></div>
+                    </div>
+                    <div style="writing-mode:vertical-rl;transform:rotate(180deg);color:#fff;font-size:0.8rem;">${esc(sig.websiteUrl || "bridgex.com")}</div>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+                <button type="button" class="btn btn-light btn-sm" id="bxCertPrint">Print</button>
+                <button type="button" class="btn btn-primary btn-sm" id="bxCertDl">Download PDF</button>
+                <button type="button" class="btn btn-line btn-sm" style="color:#fff;border-color:#fff;" id="bxCertClose">Close</button>
+            </div>
+        </div>`;
+    modal.querySelector("#bxCertPrint").onclick = () => window.print();
+    modal.querySelector("#bxCertDl").onclick = () => downloadCertificatePdf(cert.certId);
+    modal.querySelector("#bxCertClose").onclick = () => modal.remove();
+    modal.addEventListener("click", ev => {
+        if (ev.target === modal) modal.remove();
+    });
+    document.body.appendChild(modal);
+}
 
 /* ==============================
    CERTIFICATE DOWNLOAD
@@ -594,7 +690,7 @@ function hydrateDashboard() {
                   .map(
                       (c, i) => `
                 <article class="course" style="cursor:pointer" data-open-course="${esc(c.id)}">
-                    <div class="thumb" style="background:${colors[i % 4]}">${esc(c.tag)}</div>
+                    ${courseThumbHtml(c, i)}
                     <h4>${esc(c.title)}</h4>
                     <small>${c.modules || 0} lessons</small>
                     <div class="bar"><i data-w="${c.progress}"></i></div>
@@ -756,6 +852,7 @@ function hydrateCertificates() {
             <small>Issued ${new Date(c.issuedAt).toLocaleDateString()} (${esc(c.status)})</small>
             <small class="id">Credential ID ${esc(c.certId)}</small>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-line btn-sm" data-cert-preview="${esc(c.certId)}">Preview</button>
                 <button class="btn btn-primary btn-sm" data-cert-download="${esc(c.certId)}" ${
             c.status !== "valid" ? "disabled" : ""
         }>Download PDF</button>
@@ -912,9 +1009,7 @@ function renderLearning() {
                       (c, i) => `
                 <div class="card lcard">
 
-                    <div class="thumb" style="background:${colors[i % 4]}">
-                        ${esc(c.tag)}
-                    </div>
+                    ${courseThumbHtml(c, i)}
 
                     <div>
                         <h3>${esc(c.title)}</h3>
@@ -990,11 +1085,9 @@ function renderExplore() {
                       (c, i) => `
                 <article class="course">
 
-                    <div class="thumb" style="background:${colors[i % 4]}">
-                        ${esc(c.category.toUpperCase())}
-                    </div>
+                    ${courseThumbHtml(c, i)}
 
-                    <h4>${esc(c.title)}</h4>
+                    <h4><a href="/courses/${esc(c.id)}" style="color:inherit;text-decoration:none;">${esc(c.title)}</a></h4>
 
                     <small>
                         ${esc(c.level)}, ${c.modules} lessons${c.price > 0 ? ` · $${c.price}` : " · Free"}
@@ -1085,6 +1178,13 @@ document.addEventListener("click", async e => {
     if (quizBtn) {
         const quiz = quizzesList.find(item => item.id === quizBtn.dataset.quizStart);
         if (quiz) openQuizModal(quiz);
+        return;
+    }
+
+    const prevBtn = e.target.closest("[data-cert-preview]");
+    if (prevBtn) {
+        const cert = certificatesList.find(c => c.certId === prevBtn.dataset.certPreview);
+        if (cert) openCertificatePreviewModal(cert);
         return;
     }
 

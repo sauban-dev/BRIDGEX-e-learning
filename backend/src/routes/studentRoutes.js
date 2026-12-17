@@ -47,6 +47,11 @@ router.post(
   validate({ params: studentIdParamSchema, body: reviewCourseSchema }),
   asyncHandler(studentController.reviewCourse)
 );
+router.delete(
+  "/courses/:id/review",
+  validate({ params: studentIdParamSchema }),
+  asyncHandler(studentController.deleteReview)
+);
 
 router.get("/quizzes", asyncHandler(studentController.listQuizzes));
 router.post(

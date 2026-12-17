@@ -35,3 +35,7 @@ export const createLeadSchema = z
 export const publicCertParamSchema = z.object({
   certId: z.string().trim().min(1, "Certificate ID is required.").max(40)
 });
+
+export const publicCourseIdParamSchema = z.object({
+  id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid course ID.")
+});

@@ -44,13 +44,17 @@ function createEmptyWizardState() {
         modules: [
             {
                 id: "",
+                _key: "mod_init_0",
                 title: "Module 1: Getting Started",
                 description: "",
                 lessons: [
                     {
                         id: "",
+                        _key: "les_init_0",
                         title: "",
+                        contentType: "recorded_video",
                         videoUrl: "",
+                        videoFile: null,
                         duration: "",
                         description: "",
                         resources: []
@@ -58,6 +62,7 @@ function createEmptyWizardState() {
                 ]
             }
         ],
+        notes: [],
         quizzes: [],
         objectives: "",
         requirements: "",
@@ -65,6 +70,113 @@ function createEmptyWizardState() {
         requireQuizPass: true,
         rejectionReason: ""
     };
+}
+
+function nextTmpKey(prefix = "k") {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function ensureWizardKeys() {
+    wizardState.modules = (wizardState.modules || []).map(mod => {
+        const modKey = mod._key || mod.id || nextTmpKey("m");
+        const lessons = (mod.lessons || []).map(les => ({
+            ...les,
+            _key: les._key || les.id || nextTmpKey("l"),
+            contentType: les.videoFile?.fileName
+                ? "recorded_video"
+                : les.contentType === "recorded_video"
+                    ? "recorded_video"
+                    : "external_url"
+        }));
+        return { ...mod, _key: modKey, lessons };
+    });
+}
+
+function buildWizardVideoPreviewHtml(les) {
+    const token = window.BX?.auth?.getToken() || "";
+    const method = les.contentType === "recorded_video" ? "recorded_video" : "external_url";
+    if (method === "recorded_video" && les.videoFile?.url) {
+        const sep = les.videoFile.url.includes("?") ? "&" : "?";
+        const src = `${les.videoFile.url}${sep}token=${encodeURIComponent(token)}`;
+        return `<video controls playsInline preload="metadata" src="${escapeHTML(src)}" style="width:100%;max-height:240px;border-radius:10px;background:#000;margin-top:8px;"></video>`;
+    }
+    const url = (les.videoUrl || "").trim();
+    if (method === "external_url" && url) {
+        const yt = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/.exec(url);
+        if (yt) {
+            return `<iframe title="Video preview" src="https://www.youtube.com/embed/${escapeHTML(yt[1])}?rel=0" style="width:100%;height:220px;border:0;border-radius:10px;margin-top:8px;" allowfullscreen></iframe>`;
+        }
+        const vm = /vimeo\.com\/(?:video\/)?(\d+)/.exec(url);
+        if (vm) {
+            return `<iframe title="Video preview" src="https://player.vimeo.com/video/${escapeHTML(vm[1])}" style="width:100%;height:220px;border:0;border-radius:10px;margin-top:8px;" allowfullscreen></iframe>`;
+        }
+        if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) {
+            return `<video controls playsInline preload="metadata" src="${escapeHTML(url)}" style="width:100%;max-height:240px;border-radius:10px;background:#000;margin-top:8px;"></video>`;
+        }
+    }
+    return "";
+}
+
+function describeNoteAssociation(note) {
+    ensureWizardKeys();
+    if (note.scope === "lesson") {
+        for (const mod of wizardState.modules) {
+            const les = (mod.lessons || []).find(
+                l => (note.lessonId && l.id === note.lessonId) || (note._targetKey && l._key === note._targetKey)
+            );
+            if (les) return `Video: ${les.title || "Untitled Video"}`;
+        }
+        return "Associated Video Lesson";
+    }
+    if (note.scope === "module") {
+        const mod = wizardState.modules.find(
+            m => (note.moduleId && m.id === note.moduleId) || (note._targetModKey && m._key === note._targetModKey)
+        );
+        return mod ? `Module: ${mod.title || "Untitled Module"}` : "Associated Module";
+    }
+    return "Whole Course";
+}
+
+function uploadMediaWithProgress(endpoint, file, onProgress) {
+    return new Promise((resolve, reject) => {
+        const token = window.BX?.auth?.getToken() || "";
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `/api${endpoint}`, true);
+        if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+        xhr.upload.onprogress = evt => {
+            if (evt.lengthComputable && typeof onProgress === "function") {
+                onProgress(Math.round((evt.loaded / evt.total) * 100));
+            }
+        };
+
+        xhr.onload = () => {
+            let parsed = {};
+            try {
+                parsed = JSON.parse(xhr.responseText || "{}");
+            } catch {
+                parsed = {};
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(parsed);
+            } else {
+                reject(new Error(parsed.message || `Upload failed (${xhr.status})`));
+            }
+        };
+
+        xhr.onerror = () => reject(new Error("Network error while uploading file."));
+
+        const form = new FormData();
+        form.append("file", file);
+        xhr.send(form);
+    });
+}
+
+function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 const $ = selector => document.querySelector(selector);
@@ -169,7 +281,12 @@ function statusPill(status) {
     return `<span class="pill ${escapeHTML(status)}">${labels[status] || escapeHTML(status)}</span>`;
 }
 
-function courseInitial(title) {
+function courseThumb(courseOrTitle, maybeThumb) {
+    const title = typeof courseOrTitle === "object" ? courseOrTitle.title : courseOrTitle;
+    const thumb = typeof courseOrTitle === "object" ? courseOrTitle.thumbnail : maybeThumb;
+    if (thumb) {
+        return `<img class="th" src="${escapeHTML(thumb)}" alt="${escapeHTML(title)}" style="object-fit:cover;">`;
+    }
     const letters = String(title)
         .split(" ")
         .map(word => word[0])
@@ -280,8 +397,11 @@ function syncStep2FromDOM() {
 
             return {
                 id: existingLes.id || "",
+                _key: existingLes._key || existingLes.id || nextTmpKey("l"),
                 title: lesEl.querySelector(".les-title")?.value.trim() || "",
+                contentType: lesEl.querySelector(".les-type")?.value === "recorded_video" ? "recorded_video" : "external_url",
                 videoUrl: lesEl.querySelector(".les-video")?.value.trim() || "",
+                videoFile: existingLes.videoFile || null,
                 duration: lesEl.querySelector(".les-duration")?.value.trim() || "",
                 description: lesEl.querySelector(".les-desc")?.value.trim() || "",
                 resources
@@ -289,6 +409,7 @@ function syncStep2FromDOM() {
         });
         return {
             id: existingMod.id || "",
+            _key: existingMod._key || existingMod.id || nextTmpKey("m"),
             title: modEl.querySelector(".mod-title")?.value.trim() || `Module ${mIdx + 1}`,
             description: modEl.querySelector(".mod-desc")?.value.trim() || "",
             lessons
@@ -453,12 +574,16 @@ function renderCourseWizard() {
                         <input id="wizPrice" type="number" min="0" step="1" value="${wizardState.price}">
                     </div>
                     <div>
-                        <label for="wizThumbnail">Course Thumbnail (PNG/JPEG/WebP, max 1 MB)</label>
+                        <label for="wizThumbnail">Course Thumbnail (JPG/JPEG/PNG/WebP, max 5 MB)</label>
                         <input id="wizThumbnail" type="file" accept="image/png,image/jpeg,image/webp">
+                        <div id="wizThumbProgress" style="font-size:12px;color:var(--primary);margin-top:4px;display:none">Uploading...</div>
                     </div>
                 </div>
 
-                <img id="wizThumbPreview" src="${escapeHTML(wizardState.thumbnail)}" ${wizardState.thumbnail ? "" : "hidden"} alt="Thumbnail preview" style="max-width:240px;margin-top:12px;border-radius:12px;border:1px solid var(--line)">
+                <div style="display:flex;align-items:center;gap:14px;margin-top:12px;flex-wrap:wrap">
+                    <img id="wizThumbPreview" src="${escapeHTML(wizardState.thumbnail)}" ${wizardState.thumbnail ? "" : "hidden"} alt="Thumbnail preview" style="max-width:240px;max-height:145px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">
+                    ${wizardState.thumbnail ? `<button type="button" class="btn del sm" id="wizRemoveThumb">Remove Thumbnail</button>` : ""}
+                </div>
 
                 <div class="form-actions" style="margin-top:18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
                     <button type="button" class="btn alt" data-wiz-save="draft">Save Draft</button>
@@ -467,12 +592,13 @@ function renderCourseWizard() {
             </div>
         `;
     } else if (wizardStep === 2) {
+        ensureWizardKeys();
         bodyHtml = `
             <div class="card">
                 <div class="card-head">
                     <div>
-                        <h3>Step 2: Course Curriculum</h3>
-                        <p style="font-size:13px">Organize your course into modules and lessons before creating quizzes.</p>
+                        <h3>Step 2A: Video Lessons (Course Curriculum)</h3>
+                        <p style="font-size:13px">Organize modules and add video lessons by uploading recorded videos or providing a video URL. Use Section 2B below for PDF Study Materials.</p>
                     </div>
                     <button type="button" class="btn alt sm" id="wizAddModule">+ Add Module</button>
                 </div>
@@ -496,10 +622,13 @@ function renderCourseWizard() {
                             <input class="mod-desc" value="${escapeHTML(mod.description || "")}" placeholder="Brief summary of this module">
 
                             <div style="margin-top:12px;display:grid;gap:10px">
-                                ${mod.lessons.map((les, lIdx) => `
+                                ${mod.lessons.map((les, lIdx) => {
+                                    const method = les.contentType === "recorded_video" ? "recorded_video" : "external_url";
+                                    const previewHtml = buildWizardVideoPreviewHtml(les);
+                                    return `
                                     <div class="wiz-lesson" style="padding:12px;border-radius:12px;background:#fff;border:1px solid var(--line)">
                                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px">
-                                            <small style="font-weight:700;color:var(--primary)">Lesson ${lIdx + 1}</small>
+                                            <small style="font-weight:700;color:var(--primary)">Video Lesson ${lIdx + 1}</small>
                                             <div style="display:flex;gap:6px">
                                                 <button type="button" class="btn alt sm" data-les-up="${mIdx}:${lIdx}" ${lIdx === 0 ? "disabled" : ""}>↑</button>
                                                 <button type="button" class="btn alt sm" data-les-down="${mIdx}:${lIdx}" ${lIdx === mod.lessons.length - 1 ? "disabled" : ""}>↓</button>
@@ -509,8 +638,15 @@ function renderCourseWizard() {
 
                                         <div class="row">
                                             <div>
-                                                <label>Lesson Title *</label>
+                                                <label>Video Title *</label>
                                                 <input class="les-title" value="${escapeHTML(les.title)}" placeholder="e.g. Introduction & Setup">
+                                            </div>
+                                            <div>
+                                                <label>Video Source Method</label>
+                                                <select class="les-type" data-les-type="${mIdx}:${lIdx}">
+                                                    <option value="recorded_video" ${method === "recorded_video" ? "selected" : ""}>Upload Video from Computer (MP4/WebM/MOV)</option>
+                                                    <option value="external_url" ${method === "external_url" ? "selected" : ""}>Provide Video URL</option>
+                                                </select>
                                             </div>
                                             <div>
                                                 <label>Duration (optional)</label>
@@ -518,34 +654,112 @@ function renderCourseWizard() {
                                             </div>
                                         </div>
 
-                                        <label>Video URL (YouTube, Vimeo, or MP4 link)</label>
-                                        <input class="les-video" type="url" value="${escapeHTML(les.videoUrl || "")}" placeholder="https://...">
+                                        ${method === "recorded_video" ? `
+                                            <div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#f4f8fc;border:1px dashed var(--primary)">
+                                                <label>${les.videoFile?.fileName ? "Replace Recorded Video" : "Upload Recorded Video"} (MP4 / WebM / MOV, max 200 MB)</label>
+                                                <input type="file" class="les-video-file" data-les-video-upload="${mIdx}:${lIdx}" accept="video/mp4,video/webm,video/quicktime">
+                                                <div class="les-upload-status" data-les-upload-status="${mIdx}:${lIdx}" style="font-size:12px;color:var(--primary);margin-top:4px"></div>
+                                                ${les.videoFile?.fileName ? `
+                                                    <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px">
+                                                        <span><strong>Video Uploaded:</strong> ${escapeHTML(les.videoFile.originalName || les.videoFile.fileName)} (${formatBytes(les.videoFile.size)})</span>
+                                                        <button type="button" class="btn del sm" data-les-video-clear="${mIdx}:${lIdx}">Remove Video</button>
+                                                    </div>
+                                                ` : ""}
+                                                ${previewHtml}
+                                            </div>
+                                        ` : `
+                                            <div>
+                                                <label>Video URL (YouTube, Vimeo, or direct MP4 link)</label>
+                                                <input class="les-video" type="url" data-les-url-preview="${mIdx}:${lIdx}" value="${escapeHTML(les.videoUrl || "")}" placeholder="https://...">
+                                                ${previewHtml}
+                                            </div>
+                                        `}
 
-                                        <label>Lesson Description</label>
-                                        <textarea class="les-desc" rows="2" placeholder="What this lesson covers">${escapeHTML(les.description || "")}</textarea>
+                                        <label>Video Description</label>
+                                        <textarea class="les-desc" rows="2" placeholder="What students will learn in this video lesson">${escapeHTML(les.description || "")}</textarea>
 
                                         <div style="margin-top:8px">
                                             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                                                <small style="font-weight:600">Learning Resources</small>
-                                                <button type="button" class="btn alt sm" data-res-add="${mIdx}:${lIdx}">+ Add Resource</button>
+                                                <small style="font-weight:600">External Links / References (optional)</small>
+                                                <button type="button" class="btn alt sm" data-res-add="${mIdx}:${lIdx}">+ Add Link</button>
                                             </div>
                                             ${(les.resources || []).map((r, rIdx) => `
                                                 <div class="wiz-resource" style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-                                                    <input class="res-title" style="flex:1 1 160px" value="${escapeHTML(r.title)}" placeholder="Resource title">
-                                                    <input class="res-url" style="flex:2 1 220px" value="${escapeHTML(r.url)}" placeholder="https://resource-url">
+                                                    <input class="res-title" style="flex:1 1 160px" value="${escapeHTML(r.title)}" placeholder="Link title">
+                                                    <input class="res-url" style="flex:2 1 220px" value="${escapeHTML(r.url)}" placeholder="https://...">
                                                     <button type="button" class="btn del sm" data-res-del="${mIdx}:${lIdx}:${rIdx}">×</button>
                                                 </div>
                                             `).join("")}
                                         </div>
                                     </div>
-                                `).join("")}
+                                `;
+                                }).join("")}
                             </div>
 
                             <button type="button" class="btn alt sm" style="margin-top:10px" data-les-add="${mIdx}">
-                                + Add Lesson to Module ${mIdx + 1}
+                                + Add Video Lesson to Module ${mIdx + 1}
                             </button>
                         </div>
                     `).join("")}
+                </div>
+
+                <div style="margin-top:24px;padding:18px;border:1px solid #bfdbfe;border-radius:14px;background:#f8fbff">
+                    <div class="card-head" style="margin-bottom:10px">
+                        <div>
+                            <h4>Step 2B: Study Materials / Video Notes (PDFs)</h4>
+                            <p style="font-size:13px">Supplementary PDF notes to help students understand the video lessons. Study materials are supporting resources, not video lessons.</p>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div>
+                            <label for="wizNoteTitle">PDF Note Title *</label>
+                            <input id="wizNoteTitle" placeholder="e.g. Lesson 1 Lecture Slides &amp; Formulas">
+                        </div>
+                        <div>
+                            <label for="wizNoteScope">Associate With Video Lesson / Module / Course</label>
+                            <select id="wizNoteScope">
+                                <option value="course">Whole Course</option>
+                                ${wizardState.modules.map((m, idx) => `<option value="module:${escapeHTML(m._key)}">Module ${idx + 1}: ${escapeHTML(m.title)}</option>`).join("")}
+                                ${wizardState.modules.flatMap((m, mIdx) => (m.lessons || []).map((l, lIdx) => `<option value="lesson:${escapeHTML(m._key)}:${escapeHTML(l._key)}">Video Lesson ${mIdx + 1}.${lIdx + 1}: ${escapeHTML(l.title || "Untitled Video")}</option>`)).join("")}
+                            </select>
+                        </div>
+                    </div>
+                    <label for="wizNoteDesc">Short Description (optional)</label>
+                    <input id="wizNoteDesc" placeholder="Brief overview of what these study notes cover">
+
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+                        <input id="wizNoteFile" type="file" accept="application/pdf" style="flex:1 1 240px">
+                        <button type="button" class="btn sm" id="wizUploadNoteBtn">Upload PDF Study Material</button>
+                    </div>
+                    <div id="wizNoteProgress" style="font-size:12px;color:var(--primary);margin-top:6px;display:none"></div>
+
+                    ${(wizardState.notes || []).length ? `
+                        <div style="display:grid;gap:10px;margin-top:14px">
+                            ${wizardState.notes.map((n, nIdx) => {
+                                const previewUrl = `${n.url}${n.url.includes("?") ? "&" : "?"}token=${encodeURIComponent(window.BX?.auth?.getToken() || "")}`;
+                                return `
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border-radius:10px;background:#fff;border:1px solid var(--line)">
+                                    <div>
+                                        <b>${escapeHTML(n.title)}</b>
+                                        <p style="font-size:12px;margin:2px 0;color:var(--muted)">
+                                            ${escapeHTML(n.originalName || n.fileName)} · ${formatBytes(n.size)} · Linked to: <strong>${escapeHTML(describeNoteAssociation(n))}</strong>
+                                        </p>
+                                        ${n.description ? `<p style="font-size:12px;margin:0">${escapeHTML(n.description)}</p>` : ""}
+                                    </div>
+                                    <div style="display:flex;gap:8px;align-items:center">
+                                        <a href="${escapeHTML(previewUrl)}" target="_blank" rel="noopener noreferrer" class="btn alt sm">Preview PDF</a>
+                                        <label class="btn alt sm" style="margin:0;cursor:pointer">
+                                            Replace
+                                            <input type="file" accept="application/pdf" data-note-replace="${nIdx}" style="display:none">
+                                        </label>
+                                        <button type="button" class="btn del sm" data-note-del="${nIdx}">Delete</button>
+                                    </div>
+                                </div>
+                            `;
+                            }).join("")}
+                        </div>
+                    ` : ""}
                 </div>
 
                 <div class="form-actions" style="margin-top:18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -688,15 +902,23 @@ function renderCourseWizard() {
                     </div>
 
                     <div style="padding:14px;border-radius:12px;background:#f8fafb;border:1px solid var(--line)">
-                        <h4>Curriculum (${wizardState.modules.length} modules, ${totalLessons} lessons)</h4>
+                        <h4>Video Lessons (${wizardState.modules.length} modules, ${totalLessons} video lessons) &amp; ${(wizardState.notes || []).length} Study Material PDFs</h4>
                         ${wizardState.modules.map((m, i) => `
                             <div style="margin-top:8px">
                                 <b>Module ${i + 1}: ${escapeHTML(m.title)}</b>
                                 <ul style="padding-left:20px;font-size:13px;color:var(--muted)">
-                                    ${m.lessons.map(l => `<li>${escapeHTML(l.title)} ${l.videoUrl ? "(Video attached)" : ""}</li>`).join("")}
+                                    ${m.lessons.map(l => `<li>${escapeHTML(l.title)} ${l.videoFile?.fileName ? "(Recorded Video Upload)" : l.videoUrl ? "(Video URL)" : "(No video attached)"}</li>`).join("")}
                                 </ul>
                             </div>
                         `).join("")}
+                        ${(wizardState.notes || []).length ? `
+                            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">
+                                <b>Study Materials / Video Notes</b>
+                                <ul style="padding-left:20px;font-size:13px;color:var(--muted)">
+                                    ${wizardState.notes.map(n => `<li>${escapeHTML(n.title)} — ${escapeHTML(describeNoteAssociation(n))}</li>`).join("")}
+                                </ul>
+                            </div>
+                        ` : ""}
                     </div>
 
                     <div style="padding:14px;border-radius:12px;background:#f8fafb;border:1px solid var(--line)">
@@ -727,27 +949,38 @@ function renderCourseWizard() {
     $("#app").innerHTML = stepHeader + bodyHtml;
 
     if (wizardStep === 1) {
-        $("#wizThumbnail")?.addEventListener("change", event => {
+        $("#wizThumbnail")?.addEventListener("change", async event => {
             const file = event.target.files[0];
             if (!file) return;
             if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-                toast("Please select a PNG, JPEG, or WebP image.", true);
+                toast("Please select a JPG, JPEG, PNG, or WebP image.", true);
                 return;
             }
-            if (file.size > 1024 * 1024) {
-                toast("Thumbnail must be under 1 MB.", true);
+            if (file.size > 5 * 1024 * 1024) {
+                toast("Thumbnail must be under 5 MB.", true);
                 return;
             }
-            const reader = new FileReader();
-            reader.onload = () => {
-                wizardState.thumbnail = reader.result;
-                const prev = $("#wizThumbPreview");
-                if (prev) {
-                    prev.src = reader.result;
-                    prev.hidden = false;
+            const statusEl = $("#wizThumbProgress");
+            try {
+                if (statusEl) {
+                    statusEl.style.display = "block";
+                    statusEl.textContent = "Uploading thumbnail... 0%";
                 }
-            };
-            reader.readAsDataURL(file);
+                const meta = await uploadMediaWithProgress("/instructor/media/thumbnail", file, pct => {
+                    if (statusEl) statusEl.textContent = `Uploading thumbnail... ${pct}%`;
+                });
+                wizardState.thumbnail = meta.url;
+                toast("Thumbnail uploaded.");
+                renderCourseWizard();
+            } catch (err) {
+                if (statusEl) statusEl.style.display = "none";
+                toast(err.message || "Thumbnail upload failed.", true);
+            }
+        });
+        $("#wizRemoveThumb")?.addEventListener("click", () => {
+            syncStep1FromDOM();
+            wizardState.thumbnail = "";
+            renderCourseWizard();
         });
     }
 
@@ -756,11 +989,163 @@ function renderCourseWizard() {
             syncStep2FromDOM();
             wizardState.modules.push({
                 id: "",
+                _key: nextTmpKey("m"),
                 title: `Module ${wizardState.modules.length + 1}`,
                 description: "",
-                lessons: [{ id: "", title: "", videoUrl: "", duration: "", description: "", resources: [] }]
+                lessons: [{ id: "", _key: nextTmpKey("l"), title: "", contentType: "recorded_video", videoUrl: "", videoFile: null, duration: "", description: "", resources: [] }]
             });
             renderCourseWizard();
+        });
+
+        $$(".les-type").forEach(sel => {
+            sel.addEventListener("change", () => {
+                syncStep2FromDOM();
+                const [mIdx, lIdx] = sel.dataset.lesType.split(":").map(Number);
+                wizardState.modules[mIdx].lessons[lIdx].contentType = sel.value === "recorded_video" ? "recorded_video" : "external_url";
+                renderCourseWizard();
+            });
+        });
+
+        $$("[data-les-url-preview]").forEach(input => {
+            input.addEventListener("change", () => {
+                syncStep2FromDOM();
+                renderCourseWizard();
+            });
+        });
+
+        $$("[data-les-video-upload]").forEach(input => {
+            input.addEventListener("change", async () => {
+                const file = input.files?.[0];
+                if (!file) return;
+                if (file.size > 200 * 1024 * 1024) {
+                    toast("Recorded video must be under 200 MB.", true);
+                    return;
+                }
+                syncStep2FromDOM();
+                const [mIdx, lIdx] = input.dataset.lesVideoUpload.split(":").map(Number);
+                const statusEl = $(`[data-les-upload-status="${mIdx}:${lIdx}"]`);
+                try {
+                    if (statusEl) statusEl.textContent = "Uploading video... 0%";
+                    const meta = await uploadMediaWithProgress("/instructor/media/video", file, pct => {
+                        if (statusEl) statusEl.textContent = `Uploading video... ${pct}%`;
+                    });
+                    wizardState.modules[mIdx].lessons[lIdx].videoFile = meta;
+                    wizardState.modules[mIdx].lessons[lIdx].contentType = "recorded_video";
+                    toast("Video uploaded successfully.");
+                    renderCourseWizard();
+                } catch (err) {
+                    if (statusEl) statusEl.textContent = "";
+                    toast(err.message || "Video upload failed.", true);
+                }
+            });
+        });
+
+        $("#wizUploadNoteBtn")?.addEventListener("click", async () => {
+            syncStep2FromDOM();
+            ensureWizardKeys();
+            const title = ($("#wizNoteTitle")?.value || "").trim();
+            const description = ($("#wizNoteDesc")?.value || "").trim();
+            const scopeVal = $("#wizNoteScope")?.value || "course";
+            const file = $("#wizNoteFile")?.files?.[0];
+            if (!title) {
+                toast("Enter a title for the PDF study material.", true);
+                return;
+            }
+            if (!file) {
+                toast("Select a PDF file first.", true);
+                return;
+            }
+            if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+                toast("Only PDF files are allowed.", true);
+                return;
+            }
+            if (file.size > 20 * 1024 * 1024) {
+                toast("PDF must be under 20 MB.", true);
+                return;
+            }
+            let scope = "course";
+            let moduleId = "";
+            let lessonId = "";
+            let _targetModKey = "";
+            let _targetKey = "";
+            if (scopeVal.startsWith("module:")) {
+                scope = "module";
+                const targetModKey = scopeVal.slice("module:".length);
+                const mod = wizardState.modules.find(m => m._key === targetModKey);
+                _targetModKey = mod?._key || "";
+                moduleId = mod?.id || "";
+            } else if (scopeVal.startsWith("lesson:")) {
+                scope = "lesson";
+                const [, targetModKey, targetLesKey] = scopeVal.split(":");
+                const mod = wizardState.modules.find(m => m._key === targetModKey);
+                const les = mod?.lessons?.find(l => l._key === targetLesKey);
+                _targetModKey = mod?._key || "";
+                _targetKey = les?._key || "";
+                moduleId = mod?.id || "";
+                lessonId = les?.id || "";
+            }
+            const prog = $("#wizNoteProgress");
+            try {
+                if (prog) {
+                    prog.style.display = "block";
+                    prog.textContent = "Uploading PDF... 0%";
+                }
+                const meta = await uploadMediaWithProgress("/instructor/media/pdf", file, pct => {
+                    if (prog) prog.textContent = `Uploading PDF... ${pct}%`;
+                });
+                wizardState.notes = wizardState.notes || [];
+                wizardState.notes.push({
+                    title,
+                    description,
+                    scope,
+                    moduleId,
+                    lessonId,
+                    _targetModKey,
+                    _targetKey,
+                    fileName: meta.fileName,
+                    originalName: meta.originalName,
+                    mimeType: meta.mimeType,
+                    size: meta.size,
+                    url: meta.url
+                });
+                toast("PDF study material added.");
+                renderCourseWizard();
+            } catch (err) {
+                if (prog) prog.style.display = "none";
+                toast(err.message || "PDF upload failed.", true);
+            }
+        });
+
+        $$("[data-note-replace]").forEach(input => {
+            input.addEventListener("change", async () => {
+                const file = input.files?.[0];
+                if (!file) return;
+                syncStep2FromDOM();
+                const nIdx = Number(input.dataset.noteReplace);
+                const prog = $("#wizNoteProgress");
+                try {
+                    if (prog) {
+                        prog.style.display = "block";
+                        prog.textContent = "Replacing PDF... 0%";
+                    }
+                    const meta = await uploadMediaWithProgress("/instructor/media/pdf", file, pct => {
+                        if (prog) prog.textContent = `Replacing PDF... ${pct}%`;
+                    });
+                    wizardState.notes[nIdx] = {
+                        ...wizardState.notes[nIdx],
+                        fileName: meta.fileName,
+                        originalName: meta.originalName,
+                        mimeType: meta.mimeType,
+                        size: meta.size,
+                        url: meta.url
+                    };
+                    toast("PDF study material replaced.");
+                    renderCourseWizard();
+                } catch (err) {
+                    if (prog) prog.style.display = "none";
+                    toast(err.message || "Replace failed.", true);
+                }
+            });
         });
     }
 
@@ -865,29 +1250,79 @@ async function submitWizardCourse(status) {
         return;
     }
 
-    const cleanedModules = wizardState.modules
+    const cleanedSourceModules = wizardState.modules
         .filter(m => m.title.trim())
-        .map((m, mIdx) => ({
-            ...(m.id ? { id: m.id } : {}),
-            title: m.title.trim(),
-            description: m.description || "",
-            order: mIdx,
-            lessons: m.lessons
-                .filter(l => l.title.trim())
-                .map(l => ({
-                    ...(l.id ? { id: l.id } : {}),
-                    title: l.title.trim(),
-                    videoUrl: l.videoUrl || "",
-                    duration: l.duration || "",
-                    description: l.description || "",
-                    resources: l.resources || []
-                }))
+        .map(m => ({
+            ...m,
+            lessons: m.lessons.filter(l => l.title.trim())
         }));
+
+    const cleanedModules = cleanedSourceModules.map((m, mIdx) => ({
+        ...(m.id ? { id: m.id } : {}),
+        title: m.title.trim(),
+        description: m.description || "",
+        order: mIdx,
+        lessons: m.lessons.map(l => ({
+            ...(l.id ? { id: l.id } : {}),
+            title: l.title.trim(),
+            contentType: l.videoFile?.fileName ? "recorded_video" : "external_url",
+            videoUrl: l.videoUrl || "",
+            ...(l.videoFile ? { videoFile: l.videoFile } : {}),
+            duration: l.duration || "",
+            description: l.description || "",
+            resources: l.resources || []
+        }))
+    }));
+
+    const cleanedNotes = (wizardState.notes || []).map(note => {
+        let moduleIndex = -1;
+        let lessonIndex = -1;
+        let resolvedModuleId = note.moduleId || "";
+        let resolvedLessonId = note.lessonId || "";
+
+        if (note.scope === "lesson") {
+            cleanedSourceModules.forEach((mod, mIdx) => {
+                const lIdx = mod.lessons.findIndex(
+                    l => (note.lessonId && l.id === note.lessonId) || (note._targetKey && l._key === note._targetKey)
+                );
+                if (lIdx >= 0) {
+                    moduleIndex = mIdx;
+                    lessonIndex = lIdx;
+                    resolvedModuleId = mod.id || "";
+                    resolvedLessonId = mod.lessons[lIdx].id || "";
+                }
+            });
+        } else if (note.scope === "module") {
+            const mIdx = cleanedSourceModules.findIndex(
+                m => (note.moduleId && m.id === note.moduleId) || (note._targetModKey && m._key === note._targetModKey)
+            );
+            if (mIdx >= 0) {
+                moduleIndex = mIdx;
+                resolvedModuleId = cleanedSourceModules[mIdx].id || "";
+            }
+        }
+
+        return {
+            ...(note.id ? { id: note.id } : {}),
+            title: note.title,
+            description: note.description || "",
+            scope: note.scope || "course",
+            moduleId: resolvedModuleId,
+            lessonId: resolvedLessonId,
+            ...(moduleIndex >= 0 ? { moduleIndex } : {}),
+            ...(lessonIndex >= 0 ? { lessonIndex } : {}),
+            fileName: note.fileName,
+            originalName: note.originalName || note.fileName,
+            mimeType: note.mimeType || "application/pdf",
+            size: note.size || 0,
+            url: note.url
+        };
+    });
 
     if (status === "pending") {
         const lessonCount = cleanedModules.reduce((s, m) => s + m.lessons.length, 0);
         if (lessonCount === 0) {
-            toast("Add at least one module and lesson before submitting for approval.", true);
+            toast("Add at least one module and video lesson before submitting for approval.", true);
             wizardStep = 2;
             renderCourseWizard();
             return;
@@ -910,6 +1345,7 @@ async function submitWizardCourse(status) {
             .map(s => s.trim())
             .filter(Boolean),
         modules: cleanedModules,
+        notes: cleanedNotes,
         completionRules: {
             requireAllLessons: wizardState.requireAllLessons,
             requireQuizPass: wizardState.requireQuizPass
@@ -1009,7 +1445,7 @@ const pages = {
                 <div class="course-list">
                     ${courseData.slice(0, 4).map(course => `
                         <div class="course-item">
-                            ${courseInitial(course.title)}
+                            ${courseThumb(course)}
                             <div>
                                 <h4>${escapeHTML(course.title)}</h4>
                                 <p>${escapeHTML(course.cat)} · ${course.lessonsCount || 0} lessons</p>
@@ -1061,7 +1497,7 @@ const pages = {
                             <tr>
                                 <td>
                                     <div class="course-item">
-                                        ${courseInitial(course.title)}
+                                        ${courseThumb(course)}
                                         <b>${escapeHTML(course.title)}</b>
                                     </div>
                                 </td>
@@ -1719,8 +2155,25 @@ document.addEventListener("click", async event => {
         syncStep2FromDOM();
         const mIdx = Number(lesAdd.dataset.lesAdd);
         wizardState.modules[mIdx].lessons.push({
-            id: "", title: "", videoUrl: "", duration: "", description: "", resources: []
+            id: "", _key: nextTmpKey("l"), title: "", contentType: "recorded_video", videoUrl: "", videoFile: null, duration: "", description: "", resources: []
         });
+        renderCourseWizard();
+        return;
+    }
+
+    const vidClr = event.target.closest("[data-les-video-clear]");
+    if (vidClr) {
+        syncStep2FromDOM();
+        const [mIdx, lIdx] = vidClr.dataset.lesVideoClear.split(":").map(Number);
+        wizardState.modules[mIdx].lessons[lIdx].videoFile = null;
+        renderCourseWizard();
+        return;
+    }
+
+    const noteDel = event.target.closest("[data-note-del]");
+    if (noteDel) {
+        syncStep2FromDOM();
+        wizardState.notes.splice(Number(noteDel.dataset.noteDel), 1);
         renderCourseWizard();
         return;
     }
@@ -1825,6 +2278,7 @@ document.addEventListener("click", async event => {
                 modules: fullCourse.modules?.length
                     ? fullCourse.modules
                     : createEmptyWizardState().modules,
+                notes: fullCourse.notes || [],
                 quizzes: fullCourse.quizzes || [],
                 objectives: (fullCourse.objectives || []).join("\n"),
                 requirements: (fullCourse.requirements || []).join("\n"),
@@ -1911,6 +2365,9 @@ document.addEventListener("click", async event => {
             if (confirmed) {
                 try {
                     await fetch("/api/auth/logout", { method: "POST" });
+                } catch {}
+                try {
+                    window.google?.accounts?.id?.disableAutoSelect?.();
                 } catch {}
                 window.BX.auth.clearAuth();
                 window.location.assign("/login?role=instructor");

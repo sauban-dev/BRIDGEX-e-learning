@@ -2,11 +2,12 @@ import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import ProtectedRoute, { AuthLoadingScreen } from "./components/ProtectedRoute.jsx";
+import Home from "./pages/website/Home.jsx";
 import "./App.css";
 
-const Home = lazy(() => import("./pages/website/Home.jsx"));
 const About = lazy(() => import("./pages/website/About.jsx"));
 const Courses = lazy(() => import("./pages/website/Courses.jsx"));
+const CourseDetails = lazy(() => import("./pages/website/CourseDetails.jsx"));
 const Join = lazy(() => import("./pages/website/Join.jsx"));
 const Login = lazy(() => import("./pages/website/Login.jsx"));
 const Program = lazy(() => import("./pages/website/Program.jsx"));
@@ -36,6 +37,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/about" element={<About />} />
             <Route path="/courses" element={<Courses />} />
+            <Route path="/courses/:courseId" element={<CourseDetails />} />
             <Route path="/join" element={<Join />} />
             <Route path="/login" element={<Login />} />
             <Route path="/program" element={<Program />} />

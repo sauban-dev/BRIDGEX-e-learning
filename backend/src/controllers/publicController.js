@@ -7,7 +7,9 @@ import {
   Lead,
   Review
 } from "../models/index.js";
-import { countCourseLessons } from "../utils/courseModules.js";
+import { ApiError } from "../utils/ApiError.js";
+import { invalidateCachePrefix } from "../utils/cache.js";
+import { countCourseLessons, normalizeCourseModules } from "../utils/courseModules.js";
 import { escapeRegex } from "../utils/escapeRegex.js";
 import { parsePagination } from "../utils/pagination.js";
 
@@ -70,31 +72,112 @@ export async function listCourses(req, res) {
         ]),
         Review.aggregate([
           { $match: { course: { $in: courseIds }, hidden: false } },
-          { $group: { _id: "$course", avgRating: { $avg: "$rating" } } }
+          {
+            $group: {
+              _id: "$course",
+              avgRating: { $avg: "$rating" },
+              reviewCount: { $sum: 1 }
+            }
+          }
         ])
       ])
     : [[], []];
 
   const enrMap = new Map(enrollmentCounts.map((e) => [String(e._id), e.count]));
   const revMap = new Map(
-    reviewStats.map((r) => [String(r._id), Math.round(r.avgRating * 10) / 10])
+    reviewStats.map((r) => [
+      String(r._id),
+      {
+        rating: Math.round(r.avgRating * 10) / 10,
+        reviewCount: r.reviewCount
+      }
+    ])
   );
 
-  const items = courses.map((c) => ({
-    id: String(c._id),
-    title: c.title,
-    description: c.description,
-    category: c.category?.name || "Uncategorised",
-    level: c.level,
-    price: c.price || 0,
-    thumbnail: c.thumbnail || "",
-    instructor: c.instructor?.name || "BridgeX Instructor",
-    lessons: countCourseLessons(c),
-    rating: revMap.get(String(c._id)) || 0,
-    enrollments: enrMap.get(String(c._id)) || 0
-  }));
+  const items = courses.map((c) => {
+    const rev = revMap.get(String(c._id)) || { rating: 0, reviewCount: 0 };
+    return {
+      id: String(c._id),
+      title: c.title,
+      description: c.description,
+      category: c.category?.name || "Uncategorised",
+      level: c.level,
+      price: c.price || 0,
+      thumbnail: c.thumbnail || "",
+      instructor: c.archivedInstructorName || c.instructor?.name || "BridgeX Instructor",
+      lessons: countCourseLessons(c),
+      rating: rev.rating,
+      reviewCount: rev.reviewCount,
+      enrollments: enrMap.get(String(c._id)) || 0
+    };
+  });
 
   return res.json({ items, total });
+}
+
+export async function getPublicCourseDetail(req, res) {
+  const course = await Course.findOne({ _id: req.params.id, status: "published" })
+    .populate("category", "name")
+    .populate("instructor", "name")
+    .lean();
+
+  if (!course) {
+    throw new ApiError(404, "Course not found.");
+  }
+
+  const [enrollmentCount, visibleReviews] = await Promise.all([
+    Enrollment.countDocuments({ course: course._id }),
+    Review.find({ course: course._id, hidden: false })
+      .populate("student", "name")
+      .sort({ createdAt: -1 })
+      .lean()
+  ]);
+
+  const reviewCount = visibleReviews.length;
+  const rating = reviewCount
+    ? Math.round(
+        (visibleReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / reviewCount) * 10
+      ) / 10
+    : 0;
+
+  const modules = normalizeCourseModules(course).map((mod) => ({
+    id: mod.id,
+    title: mod.title,
+    description: mod.description,
+    lessons: mod.lessons.map((les) => ({
+      id: les.id,
+      title: les.title,
+      contentType: les.contentType,
+      duration: les.duration
+    }))
+  }));
+
+  res.json({
+    id: String(course._id),
+    title: course.title,
+    description: course.description || "",
+    category: course.category?.name || "Uncategorised",
+    level: course.level,
+    price: course.price || 0,
+    thumbnail: course.thumbnail || "",
+    instructor:
+      course.archivedInstructorName || course.instructor?.name || "BridgeX Instructor",
+    objectives: course.objectives || [],
+    requirements: course.requirements || [],
+    modules,
+    lessonsCount: countCourseLessons(course),
+    notesCount: Array.isArray(course.notes) ? course.notes.length : 0,
+    enrollments: enrollmentCount,
+    rating,
+    reviewCount,
+    reviews: visibleReviews.map((r) => ({
+      id: String(r._id),
+      student: r.student?.name || "BridgeX Student",
+      rating: r.rating,
+      comment: r.comment,
+      createdAt: r.createdAt
+    }))
+  });
 }
 
 export async function verifyPublicCertificate(req, res) {
@@ -102,7 +185,7 @@ export async function verifyPublicCertificate(req, res) {
     .populate("student", "name")
     .populate({
       path: "course",
-      select: "title instructor",
+      select: "title instructor archivedInstructorName",
       populate: { path: "instructor", select: "name" }
     })
     .lean();
@@ -118,7 +201,10 @@ export async function verifyPublicCertificate(req, res) {
       student: cert.studentName || cert.student?.name || "BridgeX Student",
       course: cert.courseTitle || cert.course?.title || "BridgeX Course",
       instructor:
-        cert.instructorName || cert.course?.instructor?.name || "BridgeX Instructor",
+        cert.instructorName ||
+        cert.course?.archivedInstructorName ||
+        cert.course?.instructor?.name ||
+        "BridgeX Instructor",
       issuedAt: cert.issuedAt,
       status: cert.status
     }
@@ -126,14 +212,31 @@ export async function verifyPublicCertificate(req, res) {
 }
 
 export async function createInquiry(req, res) {
+  const recentDuplicate = await Inquiry.findOne({
+    email: req.body.email.toLowerCase(),
+    subject: req.body.subject,
+    message: req.body.message,
+    createdAt: { $gte: new Date(Date.now() - 60 * 1000) }
+  }).lean();
+
+  if (recentDuplicate) {
+    throw new ApiError(
+      429,
+      "Your message was already received. Please wait a moment before submitting again."
+    );
+  }
+
   await Inquiry.create({
     name: req.body.name,
     email: req.body.email,
     phone: req.body.phone || "",
     subject: req.body.subject,
     message: req.body.message,
+    isRead: false,
     status: "new"
   });
+
+  invalidateCachePrefix("stats:");
   res.status(201).json({ ok: true });
 }
 

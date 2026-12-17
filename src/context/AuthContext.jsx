@@ -18,19 +18,35 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => readStoredUser());
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)));
 
-  const persistSession = useCallback((nextToken, nextUser) => {
-    localStorage.setItem(TOKEN_KEY, nextToken);
-    localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
-    setToken(nextToken);
-    setUser(nextUser);
+  const clearLegacyWindowCaches = useCallback(() => {
+    try {
+      delete window.__instQuizCache;
+      delete window.__bxInstructorAbort;
+      delete window.__bxStudentAbort;
+      delete window.__bxAdminAbort;
+    } catch {
+      // Ignore non-configurable properties
+    }
   }, []);
 
+  const persistSession = useCallback(
+    (nextToken, nextUser) => {
+      clearLegacyWindowCaches();
+      localStorage.setItem(TOKEN_KEY, nextToken);
+      localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+      setToken(nextToken);
+      setUser(nextUser);
+    },
+    [clearLegacyWindowCaches]
+  );
+
   const clearSession = useCallback(() => {
+    clearLegacyWindowCaches();
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     setToken("");
     setUser(null);
-  }, []);
+  }, [clearLegacyWindowCaches]);
 
   const verifySession = useCallback(async () => {
     const storedToken = localStorage.getItem(TOKEN_KEY) || "";
@@ -129,11 +145,33 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  const loginWithGoogle = useCallback(
+    async ({ credential, role, mode = "login" }) => {
+      const res = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential, role, mode })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Google authentication failed.");
+      }
+      persistSession(data.token, data.user);
+      return data.user;
+    },
+    [persistSession]
+  );
+
   const logout = useCallback(async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
       // Ignore network errors on stateless logout.
+    }
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // Ignore if Google Identity script is absent
     }
     clearSession();
   }, [clearSession]);
@@ -153,12 +191,13 @@ export function AuthProvider({ children }) {
       loading,
       isAuthenticated: Boolean(token && user),
       login,
+      loginWithGoogle,
       register,
       logout,
       verifySession,
       updateUser
     }),
-    [user, token, loading, login, register, logout, verifySession, updateUser]
+    [user, token, loading, login, loginWithGoogle, register, logout, verifySession, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

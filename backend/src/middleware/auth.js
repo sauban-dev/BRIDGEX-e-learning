@@ -5,13 +5,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { getEnv } from "../config/env.js";
 import { asyncHandler } from "./asyncHandler.js";
 
-export const protect = asyncHandler(async (req, _res, next) => {
-  const header = req.headers.authorization || "";
-  if (!header.startsWith("Bearer ")) {
-    throw new ApiError(401, "Authentication required.");
-  }
-
-  const token = header.slice(7).trim();
+async function authenticateFromToken(token) {
   if (!token) {
     throw new ApiError(401, "Authentication required.");
   }
@@ -25,7 +19,7 @@ export const protect = asyncHandler(async (req, _res, next) => {
   }
 
   const user = await User.findById(payload.sub);
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new ApiError(401, "Invalid or expired token.");
   }
 
@@ -38,7 +32,24 @@ export const protect = asyncHandler(async (req, _res, next) => {
     throw new ApiError(503, "Platform is currently under maintenance. Please try again later.");
   }
 
-  req.user = user;
+  return user;
+}
+
+export const protect = asyncHandler(async (req, _res, next) => {
+  const header = req.headers.authorization || "";
+  if (!header.startsWith("Bearer ")) {
+    throw new ApiError(401, "Authentication required.");
+  }
+  const token = header.slice(7).trim();
+  req.user = await authenticateFromToken(token);
+  next();
+});
+
+export const protectMediaToken = asyncHandler(async (req, _res, next) => {
+  const header = req.headers.authorization || "";
+  const bearer = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const queryToken = typeof req.query.token === "string" ? req.query.token.trim() : "";
+  req.user = await authenticateFromToken(bearer || queryToken);
   next();
 });
 

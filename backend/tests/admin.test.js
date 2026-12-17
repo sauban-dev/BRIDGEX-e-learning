@@ -270,5 +270,49 @@ describe("Admin API", () => {
     expect(analyticsRes.status).toBe(200);
     expect(analyticsRes.body.studentGrowth.labels).toHaveLength(6);
     expect(await ActivityLog.countDocuments()).toBeGreaterThan(0);
+
+    // Phase 2: Inquiry view marks read, filter by read status, and delete
+    const inqDetail = await request(app)
+      .get(`/api/admin/inquiries/${inquiry.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(inqDetail.status).toBe(200);
+    expect(inqDetail.body.isRead).toBe(true);
+
+    const unreadPatch = await request(app)
+      .patch(`/api/admin/inquiries/${inquiry.id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ isRead: false });
+    expect(unreadPatch.status).toBe(200);
+
+    const inqDelete = await request(app)
+      .delete(`/api/admin/inquiries/${inquiry.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(inqDelete.status).toBe(200);
+    expect(await Inquiry.countDocuments()).toBe(0);
+
+    // Phase 2: Filter reviews by course
+    const revByCourse = await request(app)
+      .get(`/api/admin/reviews?course=${course.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(revByCourse.status).toBe(200);
+    expect(revByCourse.body.total).toBe(1);
+
+    // Phase 2: Delete student preserves issued certificate and deletes instructor cleanly
+    const delStudent = await request(app)
+      .delete(`/api/admin/students/${student.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(delStudent.status).toBe(200);
+    expect(await Certificate.countDocuments({ certId: "BX-20401" })).toBe(1);
+
+    const delInstructor = await request(app)
+      .delete(`/api/admin/instructors/${instructor.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(delInstructor.status).toBe(200);
+
+    // Admin list excludes soft-deleted users
+    const studentsAfter = await request(app)
+      .get("/api/admin/students")
+      .set("Authorization", `Bearer ${token}`);
+    expect(studentsAfter.body.total).toBe(0);
   });
 });

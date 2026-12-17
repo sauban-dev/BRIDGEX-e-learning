@@ -4,8 +4,27 @@ import pageStyles from "../../styles/student.css?url";
 import PageStyles from "../../components/PageStyles.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 
-function getVideoEmbed(url = "") {
-  const trimmed = url.trim();
+function getLessonMedia(lesson, token) {
+  if (!lesson) return { type: "none", src: "" };
+
+  if (lesson.contentType === "recorded_video" && lesson.videoFile?.url) {
+    const sep = lesson.videoFile.url.includes("?") ? "&" : "?";
+    return {
+      type: "video",
+      src: `${lesson.videoFile.url}${sep}token=${encodeURIComponent(token || "")}`
+    };
+  }
+
+  if (lesson.contentType === "pdf_note" && lesson.pdfNote?.url) {
+    const sep = lesson.pdfNote.url.includes("?") ? "&" : "?";
+    return {
+      type: "pdf",
+      src: `${lesson.pdfNote.url}${sep}token=${encodeURIComponent(token || "")}`,
+      name: lesson.pdfNote.originalName || lesson.pdfNote.fileName || "Lesson Notes.pdf"
+    };
+  }
+
+  const trimmed = (lesson.videoUrl || "").trim();
   if (!trimmed) return { type: "none", src: "" };
 
   // YouTube watch or short link
@@ -29,13 +48,19 @@ function getVideoEmbed(url = "") {
     };
   }
 
-  // Direct HTML5 video
-  if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(trimmed)) {
+  // Direct HTML5 video or authenticated media video path
+  if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(trimmed) || trimmed.startsWith("/api/media/videos/")) {
     return { type: "video", src: trimmed };
   }
 
-  // Generic external link / fallback
   return { type: "external", src: trimmed };
+}
+
+function formatFileSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export default function LearnCourse() {
@@ -54,6 +79,9 @@ export default function LearnCourse() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [savingReview, setSavingReview] = useState(false);
+
+  // Certificate preview modal
+  const [showCertModal, setShowCertModal] = useState(false);
 
   // Quiz modal state
   const [activeQuiz, setActiveQuiz] = useState(null);
@@ -241,11 +269,56 @@ export default function LearnCourse() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.message || "Failed to save review.");
-      showToast("Thank you for your course feedback!");
+      setData((prev) => (prev ? { ...prev, myReview: body.review } : prev));
+      showToast("Your course feedback has been saved!");
     } catch (err) {
       showToast(err.message || "Unable to submit review.");
     } finally {
       setSavingReview(false);
+    }
+  };
+
+  const handleDeleteReview = async () => {
+    if (!window.confirm("Remove your review for this course?")) return;
+    setSavingReview(true);
+    try {
+      const res = await fetch(`/api/student/courses/${encodeURIComponent(courseId)}/review`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message || "Failed to remove review.");
+      setRating(5);
+      setComment("");
+      setData((prev) => (prev ? { ...prev, myReview: null } : prev));
+      showToast("Review removed.");
+    } catch (err) {
+      showToast(err.message || "Unable to remove review.");
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleDownloadProtectedFile = async (fileUrl, fileName) => {
+    try {
+      const res = await fetch(fileUrl, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || "Unable to download file.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName || "study-material.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(err.message || "File download failed.");
     }
   };
 
@@ -326,8 +399,18 @@ export default function LearnCourse() {
   }
 
   const { course, enrollment, quizzes = [], certificate } = data;
-  const video = getVideoEmbed(activeLesson?.videoUrl || "");
+  const video = getLessonMedia(activeLesson, token);
   const isCurrentCompleted = activeLesson ? completedSet.has(activeLesson.id) : false;
+  const notes = course.notes || [];
+  const activeLessonNotes = activeLesson
+    ? notes.filter(
+        (n) =>
+          (n.scope === "lesson" && n.lessonId === activeLesson.id) ||
+          (n.scope === "module" && n.moduleId === activeLesson.moduleId)
+      )
+    : [];
+  const lessonTitleById = new Map(flatLessons.map((l) => [l.id, l.title]));
+  const moduleTitleById = new Map((course.modules || []).map((m) => [m.id, m.title]));
 
   return (
     <>
@@ -401,7 +484,14 @@ export default function LearnCourse() {
                     Credential ID: <b>{certificate.certId}</b>
                   </p>
                 </div>
-                <div style={{ display: "flex", gap: 8 }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-light btn-sm"
+                    onClick={() => setShowCertModal(true)}
+                  >
+                    Preview / Print
+                  </button>
                   <button
                     type="button"
                     className="btn btn-light btn-sm"
@@ -461,11 +551,32 @@ export default function LearnCourse() {
                       key={video.src}
                       src={video.src}
                       controls
+                      playsInline
                       onEnded={() => {
                         if (!isCurrentCompleted) handleMarkComplete(activeLesson.id, false);
                       }}
                       style={{ width: "100%", height: "100%", background: "#000" }}
                     />
+                  )}
+                  {video.type === "pdf" && (
+                    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f8fafc" }}>
+                      <iframe
+                        title={video.name}
+                        src={video.src}
+                        style={{ width: "100%", flex: 1, border: 0 }}
+                      />
+                      <div style={{ padding: "8px 14px", background: "#172B3D", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: ".86rem" }}>
+                        <span>PDF Material: {video.name}</span>
+                        <a
+                          href={video.src}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-light btn-sm"
+                        >
+                          Open Full PDF ↗
+                        </a>
+                      </div>
+                    </div>
                   )}
                   {video.type === "external" && (
                     <div style={{ padding: 28, textAlign: "center" }}>
@@ -522,6 +633,62 @@ export default function LearnCourse() {
                   </div>
                 )}
 
+                {activeLessonNotes.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: 18,
+                      padding: 14,
+                      borderRadius: 12,
+                      background: "#f8fbff",
+                      border: "1px solid #bfdbfe"
+                    }}
+                  >
+                    <h2 style={{ marginBottom: 4, fontSize: "1rem", color: "#172B3D" }}>
+                      Study Materials for This Video
+                    </h2>
+                    <p style={{ fontSize: ".82rem", color: "var(--muted)", marginBottom: 10 }}>
+                      Supplementary PDF notes (opening or downloading notes does not mark the video complete).
+                    </p>
+                    <div className="list">
+                      {activeLessonNotes.map((n) => {
+                        const authedUrl = `${n.url}${n.url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token || "")}`;
+                        return (
+                          <div
+                            key={n.id || n.fileName}
+                            className="row"
+                            style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}
+                          >
+                            <div>
+                              <b>{n.title}</b>
+                              <small style={{ display: "block", color: "var(--muted)" }}>
+                                {n.originalName || n.fileName} ({formatFileSize(n.size)})
+                                {n.description ? ` — ${n.description}` : ""}
+                              </small>
+                            </div>
+                            <div style={{ display: "flex", gap: 8 }}>
+                              <a
+                                href={authedUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn btn-line btn-sm"
+                              >
+                                Open PDF
+                              </a>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => handleDownloadProtectedFile(n.url, n.originalName || `${n.title}.pdf`)}
+                              >
+                                Download PDF
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div
                   style={{
                     display: "flex",
@@ -573,6 +740,70 @@ export default function LearnCourse() {
                 This course does not have published lessons yet.
               </div>
             )}
+
+            {/* Notes / Study Materials */}
+            <div className="card">
+              <div className="card-head" style={{ marginBottom: 10 }}>
+                <div>
+                  <h2>Study Materials / Video Notes</h2>
+                  <p className="sub">All supplementary PDF notes across modules and video lessons.</p>
+                </div>
+                <span className="tag">{notes.length} PDF{notes.length === 1 ? "" : "s"}</span>
+              </div>
+              {notes.length > 0 ? (
+                <div className="list">
+                  {notes.map((n) => {
+                    const scopeLabel =
+                      n.scope === "lesson"
+                        ? `Video: ${lessonTitleById.get(n.lessonId) || "Lesson"}`
+                        : n.scope === "module"
+                          ? `Module: ${moduleTitleById.get(n.moduleId) || "Module"}`
+                          : "Course-Wide Notes";
+                    const authedUrl = `${n.url}${n.url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token || "")}`;
+                    return (
+                      <div
+                        key={n.id || n.fileName}
+                        className="row"
+                        style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}
+                      >
+                        <div>
+                          <b>{n.title}</b>
+                          <small style={{ display: "block", color: "var(--muted)" }}>
+                            {scopeLabel} · {n.originalName || n.fileName} ({formatFileSize(n.size)})
+                          </small>
+                          {n.description && (
+                            <p style={{ margin: "4px 0 0", fontSize: ".84rem", color: "var(--muted)" }}>
+                              {n.description}
+                            </p>
+                          )}
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <a
+                            href={authedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-line btn-sm"
+                          >
+                            Open PDF
+                          </a>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handleDownloadProtectedFile(n.url, n.originalName || `${n.title}.pdf`)}
+                          >
+                            Download PDF
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p style={{ color: "var(--muted)", margin: 0, fontSize: ".9rem" }}>
+                  No downloadable PDF study notes have been attached to this course yet.
+                </p>
+              )}
+            </div>
 
             {/* Course Overview & Feedback */}
             <div className="card">
@@ -630,9 +861,26 @@ export default function LearnCourse() {
                     font: "inherit"
                   }}
                 />
-                <button type="submit" className="btn btn-primary btn-sm" disabled={savingReview}>
-                  {savingReview ? "Submitting..." : "Submit Feedback"}
-                </button>
+                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={savingReview}>
+                    {savingReview
+                      ? "Saving..."
+                      : data.myReview
+                        ? "Update Feedback"
+                        : "Submit Feedback"}
+                  </button>
+                  {data.myReview && (
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      disabled={savingReview}
+                      onClick={handleDeleteReview}
+                      style={{ color: "#b91c1c", borderColor: "#fecaca" }}
+                    >
+                      Delete My Review
+                    </button>
+                  )}
+                </div>
               </form>
             </div>
           </div>
@@ -641,9 +889,9 @@ export default function LearnCourse() {
           <aside style={{ display: "grid", gap: 18 }}>
             <div className="card">
               <div className="card-head" style={{ marginBottom: 10 }}>
-                <h2>Course Curriculum</h2>
+                <h2>Video Lessons</h2>
                 <small style={{ color: "var(--muted)" }}>
-                  {enrollment.completedLessons.length}/{enrollment.totalLessons} done
+                  {enrollment.completedLessons.length}/{enrollment.totalLessons} watched
                 </small>
               </div>
 
@@ -911,6 +1159,160 @@ export default function LearnCourse() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Certificate Preview & Print Modal */}
+      {showCertModal && certificate && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(4, 36, 107, 0.72)",
+            zIndex: 250,
+            display: "grid",
+            placeItems: "center",
+            padding: 16
+          }}
+        >
+          <div style={{ width: "min(900px, 100%)", maxHeight: "94vh", overflowY: "auto" }}>
+            <div
+              id="bxPrintableCert"
+              style={{
+                background: "#04246B",
+                borderRadius: 12,
+                overflow: "hidden",
+                boxShadow: "0 24px 60px rgba(0,0,0,0.35)",
+                display: "grid",
+                gridTemplateColumns: "1fr 96px",
+                gridTemplateRows: "92px 1fr",
+                minHeight: 520,
+                position: "relative"
+              }}
+            >
+              {/* Top Navy Header */}
+              <div style={{ gridColumn: "1 / 3", gridRow: "1", display: "flex", justifyContent: "space-between", alignItems: "center", paddingLeft: 38, overflow: "hidden" }}>
+                <span style={{ color: "#fff", fontSize: "1.8rem", fontWeight: 800, letterSpacing: "-0.5px" }}>
+                  BridgeX
+                </span>
+                <div style={{ display: "flex", alignItems: "stretch", height: "100%" }}>
+                  <div style={{ width: 92, background: "#04246B", position: "relative" }}>
+                    <div style={{ position: "absolute", width: 70, height: 70, borderRadius: "50%", background: "#58B8EB", top: -12, left: 0 }} />
+                    <div style={{ position: "absolute", width: 58, height: 58, background: "#FFD100", bottom: 0, right: 0 }} />
+                  </div>
+                  <div style={{ width: 92, background: "#04246B", display: "grid", placeItems: "center" }}>
+                    <div style={{ width: 74, height: 74, borderRadius: "50%", border: "22px solid #F57C00" }} />
+                  </div>
+                  <div style={{ width: 96, background: "#FFD100", display: "grid", placeItems: "center" }}>
+                    <div style={{ width: 82, height: 82, borderRadius: "50%", background: "#04246B", display: "grid", placeItems: "center", color: "#FFD100", fontSize: "2.2rem" }}>
+                      ✦
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* White Central Card */}
+              <div
+                style={{
+                  gridColumn: "1",
+                  gridRow: "2",
+                  background: "#FFFFFF",
+                  borderTopLeftRadius: 28,
+                  borderBottomRightRadius: 36,
+                  padding: "36px 46px 28px",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between"
+                }}
+              >
+                <div>
+                  <h1 style={{ margin: 0, fontSize: "2.7rem", fontWeight: 800, color: "#2B3990", lineHeight: 1 }}>
+                    CERTIFICATE
+                  </h1>
+                  <div style={{ color: "#F57C00", fontSize: "1.1rem", fontWeight: 600, letterSpacing: 1.5, marginTop: 4 }}>
+                    OF COMPLETION
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "18px 0 22px" }}>
+                    <div style={{ flex: 1, height: 1, background: "#9CA3AF" }} />
+                    <div style={{ width: 54, height: 54, borderRadius: "50%", background: "radial-gradient(circle, #063A7D 58%, #D9B24C 60%)", border: "3px solid #D9B24C", display: "grid", placeItems: "center", color: "#FFD100", fontWeight: 800 }}>
+                      ★
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: "0.86rem", fontWeight: 600, letterSpacing: 0.6, color: "#1F2430", marginBottom: 6 }}>
+                    THIS CERTIFICATE IS PROUDLY PRESENTED TO
+                  </div>
+                  <div style={{ fontSize: "2.1rem", fontWeight: 800, color: "#141B38", marginBottom: 14 }}>
+                    {certificate.studentName}
+                  </div>
+                  <p style={{ margin: 0, color: "#2D3342", lineHeight: 1.55, fontSize: "0.95rem", maxWidth: 580 }}>
+                    For successfully completing <strong>{certificate.courseTitle || course.title}</strong> at{" "}
+                    {certificate.signatories?.organizationName || "BridgeX Learning"}, recognizing your dedication,
+                    commitment, and enthusiasm towards learning and professional growth. Congratulations on your achievement!
+                  </p>
+                </div>
+
+                <div style={{ marginTop: 28 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, marginBottom: 18 }}>
+                    <div>
+                      <div style={{ fontWeight: 700, color: "#141B38" }}>
+                        {certificate.signatories?.leftName || "Shyamjith"}
+                      </div>
+                      <div style={{ fontSize: "0.82rem", color: "#4B5563" }}>
+                        {certificate.signatories?.leftTitle || "Chief Executive Officer"}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 700, color: "#141B38" }}>
+                        {certificate.signatories?.rightName || "Muhammed Souban"}
+                      </div>
+                      <div style={{ fontSize: "0.82rem", color: "#4B5563" }}>
+                        {certificate.signatories?.rightTitle || "Managing Director"}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "#64748B" }}>
+                    Certificate ID: {certificate.certId} · Issued:{" "}
+                    {new Date(certificate.issuedAt).toLocaleDateString()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Navy Panel */}
+              <div style={{ gridColumn: "2", gridRow: "2", display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "center", paddingBottom: 28 }}>
+                <div style={{ width: "100%" }}>
+                  <div style={{ height: 48, background: "#58B8EB", borderRadius: "48px 48px 0 0" }} />
+                  <div style={{ height: 44, background: "#FFD100", borderRadius: "48px 48px 0 0" }} />
+                  <div style={{ padding: "4px 0", background: "#04246B", display: "grid", gap: 6 }}>
+                    {[1, 2, 3, 4].map((stripe) => (
+                      <div key={stripe} style={{ height: 7, background: "#F57C00" }} />
+                    ))}
+                  </div>
+                  <div style={{ height: 46, border: "20px solid #58B8EB", borderTop: 0, borderRadius: "0 0 48px 48px" }} />
+                </div>
+                <div style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", color: "#fff", fontSize: "0.82rem" }}>
+                  {certificate.signatories?.websiteUrl || "bridgex.com"}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 14 }}>
+              <button type="button" className="btn btn-light btn-sm" onClick={() => window.print()}>
+                Print
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => handleDownloadCertificate(certificate.certId)}
+              >
+                Download PDF
+              </button>
+              <button type="button" className="btn btn-line btn-sm" style={{ color: "#fff", borderColor: "#fff" }} onClick={() => setShowCertModal(false)}>
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

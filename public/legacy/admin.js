@@ -1347,6 +1347,7 @@ const qs = o =>
     ).toString();
 
 let CATLIST = [];
+let COURSELIST = [];
 
 
 /* =========================================
@@ -1441,6 +1442,14 @@ const PAGES = {
                             s.active ? "Deactivate" : "Activate",
                             `data-to="${s.active ? 0 : 1}" data-name="${esc(s.name)}"`
                         )}
+                        ${ib(
+                            "ustudel",
+                            s.id,
+                            "trash",
+                            "Delete student",
+                            "del",
+                            `data-name="${esc(s.name)}" data-email="${esc(s.email)}"`
+                        )}
                     </div>
                 </td>
             </tr>`,
@@ -1489,6 +1498,15 @@ const PAGES = {
                             i.id,
                             i.active ? "Deactivate" : "Activate",
                             `data-to="${i.active ? 0 : 1}" data-name="${esc(i.name)}"`
+                        )}
+
+                        ${ib(
+                            "uinstdel",
+                            i.id,
+                            "trash",
+                            "Delete instructor",
+                            "del",
+                            `data-name="${esc(i.name)}" data-email="${esc(i.email)}"`
                         )}
                     </div>
                 </td>
@@ -1698,6 +1716,7 @@ const PAGES = {
         ep: "/admin/reviews",
 
         f: [
+            ["course", "COURSE"],
             [
                 "rating",
                 [
@@ -1755,24 +1774,37 @@ const PAGES = {
         sub: "Messages from the Contact Us page.",
         ep: "/admin/inquiries",
 
-        f: [[
-            "status",
+        f: [
             [
-                ["all", "All statuses"],
-                ["new", "New"],
-                ["in-progress", "In progress"],
-                ["resolved", "Resolved"]
+                "status",
+                [
+                    ["all", "All statuses"],
+                    ["new", "New"],
+                    ["in-progress", "In progress"],
+                    ["resolved", "Resolved"]
+                ]
+            ],
+            [
+                "read",
+                [
+                    ["all", "All messages"],
+                    ["unread", "Unread only"],
+                    ["read", "Read only"]
+                ]
             ]
-        ]],
+        ],
 
         cols: [
             "Name", "Email", "Subject",
-            "Message", "Date", "Status"
+            "Message", "Date", "Status", "Actions"
         ],
 
         row: i => `
-            <tr>
-                <td><b>${esc(i.name)}</b></td>
+            <tr style="${!i.isRead ? "background:rgba(51,104,160,0.05);" : ""}">
+                <td>
+                    <b>${esc(i.name)}</b>
+                    ${!i.isRead ? '<span class="st pending" style="margin-left:6px;font-size:10px;padding:2px 6px">Unread</span>' : ""}
+                </td>
                 <td>${esc(i.email)}</td>
                 <td>${esc(i.subject)}</td>
 
@@ -1795,6 +1827,14 @@ const PAGES = {
                             </option>`
                         ).join("")}
                     </select>
+                </td>
+
+                <td>
+                    <div class="acts">
+                        ${ib("inqview", i.id, "eye", "Open message")}
+                        ${tb("inqread", i.id, i.isRead ? "Unread" : "Mark read", `data-to="${i.isRead ? 0 : 1}"`)}
+                        ${ib("inqdel", i.id, "trash", "Delete message", "del", `data-name="${esc(i.subject)}"`)}
+                    </div>
                 </td>
             </tr>`,
 
@@ -1883,6 +1923,16 @@ async function pList(key) {
         ).items;
     }
 
+    if (
+        PG.f &&
+        PG.f.some(f => f[1] === "COURSE") &&
+        !COURSELIST.length
+    ) {
+        COURSELIST = (
+            await api("GET", "/admin/courses?limit=100")
+        ).items;
+    }
+
     const filt = (PG.f || [])
         .map(([k, o]) => {
             const op = o === "CAT"
@@ -1890,7 +1940,12 @@ async function pList(key) {
                     ["all", "All categories"],
                     ...CATLIST.map(c => [c.name, c.name])
                 ]
-                : o;
+                : o === "COURSE"
+                    ? [
+                        ["all", "All courses"],
+                        ...COURSELIST.map(c => [c.id, c.title])
+                    ]
+                    : o;
 
             return `
                 <select class="input" data-f="${k}" aria-label="${k}">
@@ -2381,6 +2436,7 @@ async function pProfile() {
 
 async function pSettings() {
     const s = await api("GET", "/admin/settings");
+    const sig = s.certificateSignatories || {};
 
     const rows = [
         [
@@ -2407,7 +2463,7 @@ async function pSettings() {
 
     $("#app").innerHTML = `
         <div class="pg">
-            ${head("Settings", "Platform-wide options.")}
+            ${head("Settings", "Platform-wide options and certificate signatories.")}
 
             <form class="card" id="sform" style="max-width:720px">
                 ${rows.map(r => `
@@ -2428,7 +2484,39 @@ async function pSettings() {
                     </div>
                 `).join("")}
 
-                <button class="btn btn-primary" style="margin-top:12px">
+                <div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--line)">
+                    <h2 style="font-size:1.05rem;margin-bottom:4px">Certificate Signatories &amp; Branding</h2>
+                    <p class="sub" style="margin-bottom:14px">Printed on issued BridgeX completion certificates.</p>
+
+                    <div class="grid2" style="gap:12px">
+                        <div class="fld">
+                            <label for="sigLeftName">Left Signatory Name</label>
+                            <input class="input" id="sigLeftName" name="leftName" value="${esc(sig.leftName || "Shyamjith")}">
+                        </div>
+                        <div class="fld">
+                            <label for="sigLeftTitle">Left Signatory Role</label>
+                            <input class="input" id="sigLeftTitle" name="leftTitle" value="${esc(sig.leftTitle || "Chief Executive Officer")}">
+                        </div>
+                        <div class="fld">
+                            <label for="sigRightName">Right Signatory Name</label>
+                            <input class="input" id="sigRightName" name="rightName" value="${esc(sig.rightName || "Muhammed Souban")}">
+                        </div>
+                        <div class="fld">
+                            <label for="sigRightTitle">Right Signatory Role</label>
+                            <input class="input" id="sigRightTitle" name="rightTitle" value="${esc(sig.rightTitle || "Managing Director")}">
+                        </div>
+                        <div class="fld">
+                            <label for="sigOrgName">Organization Name</label>
+                            <input class="input" id="sigOrgName" name="organizationName" value="${esc(sig.organizationName || "BridgeX Learning")}">
+                        </div>
+                        <div class="fld">
+                            <label for="sigWebsite">Website Label</label>
+                            <input class="input" id="sigWebsite" name="websiteUrl" value="${esc(sig.websiteUrl || "bridgex.com")}">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" style="margin-top:16px">
                     Save changes
                 </button>
             </form>
@@ -2442,6 +2530,15 @@ async function pSettings() {
         rows.forEach(r => {
             b[r[0]] = e.target[r[0]].checked;
         });
+
+        b.certificateSignatories = {
+            leftName: e.target.leftName.value.trim(),
+            leftTitle: e.target.leftTitle.value.trim(),
+            rightName: e.target.rightName.value.trim(),
+            rightTitle: e.target.rightTitle.value.trim(),
+            organizationName: e.target.organizationName.value.trim(),
+            websiteUrl: e.target.websiteUrl.value.trim()
+        };
 
         try {
             await api("PUT", "/admin/settings", b);
@@ -2943,6 +3040,9 @@ document.addEventListener("click", async e => {
                     false
                 )
             ) {
+                try {
+                    window.google?.accounts?.id?.disableAutoSelect?.();
+                } catch {}
                 localStorage.removeItem(CONFIG.tokenKey);
                 localStorage.removeItem(CONFIG.userKey);
 
@@ -3045,6 +3145,34 @@ document.addEventListener("click", async e => {
                 done("Instructor access updated.");
             }
 
+            return;
+        }
+
+        if (a === "ustudel") {
+            if (
+                await confirmDlg(
+                    "Delete student account?",
+                    `Permanently remove student <b>${esc(d.name)}</b> (${esc(d.email)})? Historical issued certificates are preserved for verification.`,
+                    "Delete Student"
+                )
+            ) {
+                await api("DELETE", "/admin/students/" + id);
+                done("Student account deleted.");
+            }
+            return;
+        }
+
+        if (a === "uinstdel") {
+            if (
+                await confirmDlg(
+                    "Delete instructor account?",
+                    `Delete instructor <b>${esc(d.name)}</b> (${esc(d.email)})? Courses with existing student enrollments will be archived so students retain access.`,
+                    "Delete Instructor"
+                )
+            ) {
+                await api("DELETE", "/admin/instructors/" + id);
+                done("Instructor account deleted.");
+            }
             return;
         }
 
@@ -3371,6 +3499,51 @@ document.addEventListener("click", async e => {
             return done("Review restored.");
         }
 
+        if (a === "inqview") {
+            const item = await api("GET", "/admin/inquiries/" + id);
+            refreshBell();
+            if (PG) load();
+            return modal(`
+                <div class="card-head">
+                    <h2>${esc(item.subject)}</h2>
+                    <button class="iconb" data-close aria-label="Close">
+                        ${ic("x")}
+                    </button>
+                </div>
+                <div class="kv">
+                    <div><small>From</small>${esc(item.name)}</div>
+                    <div><small>Email</small>${esc(item.email)}</div>
+                    <div><small>Phone</small>${esc(item.phone || "Not provided")}</div>
+                    <div><small>Received</small>${ftime(item.createdAt)}</div>
+                    <div><small>Status</small>${pill(item.status)}</div>
+                    <div><small>Read</small>${item.isRead ? "Read" : "Unread"}</div>
+                </div>
+                <div style="margin-top:14px;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid var(--line);white-space:pre-line;line-height:1.55">
+                    ${esc(item.message)}
+                </div>
+            `);
+        }
+
+        if (a === "inqread") {
+            const markRead = d.to === "1";
+            await api("PATCH", "/admin/inquiries/" + id, { isRead: markRead });
+            return done(markRead ? "Marked as read." : "Marked as unread.");
+        }
+
+        if (a === "inqdel") {
+            if (
+                await confirmDlg(
+                    "Delete contact message?",
+                    `Delete inquiry "${esc(d.name)}"? This cannot be undone.`,
+                    "Delete"
+                )
+            ) {
+                await api("DELETE", "/admin/inquiries/" + id);
+                done("Contact message deleted.");
+            }
+            return;
+        }
+
         if (a === "revaudit") {
             const au = await api(
                 "GET",
@@ -3546,8 +3719,9 @@ document.addEventListener("click", closeMenus);
 
 function paintBell(s) {
     if (!s) return;
+    const unreadMsgs = s.unreadInquiries ?? s.newInquiries ?? 0;
     $("#bellDot").hidden = !(
-        s.pendingApprovals || s.newInquiries
+        s.pendingApprovals || unreadMsgs
     );
 
     bp.innerHTML = `
@@ -3560,8 +3734,8 @@ function paintBell(s) {
 
         <p>
             <a href="#inquiries">
-                <b>${s.newInquiries} new inquiries</b>
-                <small>Messages from the Contact Us page</small>
+                <b>${unreadMsgs} unread contact messages</b>
+                <small>${s.newInquiries || 0} unresolved inquiries</small>
             </a>
         </p>
     `;

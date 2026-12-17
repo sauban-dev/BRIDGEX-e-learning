@@ -12,9 +12,14 @@ import {
 } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { invalidateCachePrefix } from "../utils/cache.js";
-import { countCourseLessons, normalizeCourseModules } from "../utils/courseModules.js";
+import {
+  countCourseLessons,
+  normalizeCourseModules,
+  normalizeCourseNotes
+} from "../utils/courseModules.js";
 import { recordLog } from "../services/logService.js";
 import { getInstructorAnalytics } from "../services/statsService.js";
+import { deleteStoredFile } from "../services/storageService.js";
 
 function toObjectIdOrNew(id) {
   if (id && mongoose.Types.ObjectId.isValid(id)) {
@@ -30,14 +35,22 @@ function buildModulesPayload(body) {
       title: mod.title,
       description: mod.description || "",
       order: mod.order ?? mIdx,
-      lessons: (mod.lessons || []).map((les) => ({
-        _id: toObjectIdOrNew(les.id),
-        title: les.title,
-        videoUrl: les.videoUrl || les.video || "",
-        description: les.description || "",
-        duration: les.duration || "",
-        resources: les.resources || []
-      }))
+      lessons: (mod.lessons || []).map((les) => {
+        const videoFile = les.videoFile?.fileName ? les.videoFile : undefined;
+        const videoUrl = les.videoUrl || les.video || "";
+        const contentType = videoFile ? "recorded_video" : "external_url";
+
+        return {
+          _id: toObjectIdOrNew(les.id),
+          title: les.title,
+          contentType,
+          videoUrl,
+          videoFile,
+          description: les.description || "",
+          duration: les.duration || "",
+          resources: les.resources || []
+        };
+      })
     }));
   }
 
@@ -51,6 +64,7 @@ function buildModulesPayload(body) {
         lessons: body.lessons.map((l) => ({
           _id: new mongoose.Types.ObjectId(),
           title: l.title,
+          contentType: "external_url",
           videoUrl: l.video || "",
           description: "",
           duration: "",
@@ -63,8 +77,76 @@ function buildModulesPayload(body) {
   return [];
 }
 
-function formatInstructorCourse(course, studentCount = 0, rating = 0, includeThumbnail = false) {
+function buildNotesPayload(body, modulesPayload) {
+  return (body.notes || []).map((note) => {
+    let resolvedModuleId = note.moduleId || "";
+    let resolvedLessonId = note.lessonId || "";
+
+    if (
+      !resolvedModuleId &&
+      Number.isInteger(note.moduleIndex) &&
+      note.moduleIndex >= 0 &&
+      modulesPayload[note.moduleIndex]
+    ) {
+      const targetMod = modulesPayload[note.moduleIndex];
+      resolvedModuleId = String(targetMod._id);
+      if (
+        !resolvedLessonId &&
+        Number.isInteger(note.lessonIndex) &&
+        note.lessonIndex >= 0 &&
+        targetMod.lessons?.[note.lessonIndex]
+      ) {
+        resolvedLessonId = String(targetMod.lessons[note.lessonIndex]._id);
+      }
+    }
+
+    return {
+      _id: toObjectIdOrNew(note.id),
+      title: note.title,
+      description: note.description || "",
+      scope: note.scope || (resolvedLessonId ? "lesson" : resolvedModuleId ? "module" : "course"),
+      moduleId: resolvedModuleId,
+      lessonId: resolvedLessonId,
+      fileName: note.fileName,
+      originalName: note.originalName || note.fileName,
+      mimeType: note.mimeType || "application/pdf",
+      size: note.size || 0,
+      url: note.url
+    };
+  });
+}
+
+function collectCourseMediaFiles(course) {
+  const thumbnails = new Set();
+  const notes = new Set();
+  const videos = new Set();
+
+  if (course.thumbnail && course.thumbnail.startsWith("/api/media/thumbnails/")) {
+    thumbnails.add(course.thumbnail.split("/").pop());
+  }
+  for (const n of course.notes || []) {
+    if (n.fileName) notes.add(n.fileName);
+  }
+  for (const mod of course.modules || []) {
+    for (const les of mod.lessons || []) {
+      if (les.videoFile?.fileName) videos.add(les.videoFile.fileName);
+      if (les.pdfNote?.fileName) notes.add(les.pdfNote.fileName);
+    }
+  }
+  return { thumbnails, notes, videos };
+}
+
+function safeThumbnailForList(thumbnail = "") {
+  if (!thumbnail) return "";
+  if (thumbnail.startsWith("/api/media/") || thumbnail.startsWith("http")) {
+    return thumbnail;
+  }
+  return thumbnail.length <= 25000 ? thumbnail : "";
+}
+
+function formatInstructorCourse(course, studentCount = 0, rating = 0, includeFull = false) {
   const modules = normalizeCourseModules(course);
+  const notes = normalizeCourseNotes(course);
   const flatLessons = modules.flatMap((m) =>
     m.lessons.map((l) => ({
       id: l.id,
@@ -85,7 +167,7 @@ function formatInstructorCourse(course, studentCount = 0, rating = 0, includeThu
     rejectionReason: course.rejectionReason || "",
     rating,
     hasThumbnail: Boolean(course.thumbnail),
-    thumbnail: includeThumbnail ? course.thumbnail || "" : "",
+    thumbnail: includeFull ? course.thumbnail || "" : safeThumbnailForList(course.thumbnail),
     objectives: course.objectives || [],
     requirements: course.requirements || [],
     completionRules: {
@@ -93,6 +175,8 @@ function formatInstructorCourse(course, studentCount = 0, rating = 0, includeThu
       requireQuizPass: course.completionRules?.requireQuizPass !== false
     },
     modules,
+    notes,
+    notesCount: notes.length,
     lessonsCount: countCourseLessons(course),
     lessons: flatLessons
   };
@@ -100,7 +184,6 @@ function formatInstructorCourse(course, studentCount = 0, rating = 0, includeThu
 
 export async function listCourses(req, res) {
   const courses = await Course.find({ instructor: req.user._id })
-    .select("-thumbnail")
     .populate("category", "name")
     .sort({ createdAt: -1 })
     .lean();
@@ -267,6 +350,7 @@ export async function createCourse(req, res) {
   }
 
   const modulesPayload = buildModulesPayload(req.body);
+  const notesPayload = buildNotesPayload(req.body, modulesPayload);
   const flatLegacyLessons = modulesPayload.flatMap((m) =>
     m.lessons.map((l) => ({ title: l.title, video: l.videoUrl || "" }))
   );
@@ -284,6 +368,7 @@ export async function createCourse(req, res) {
     requirements: requirements || [],
     modules: modulesPayload,
     lessons: flatLegacyLessons,
+    notes: notesPayload,
     completionRules: {
       requireAllLessons: completionRules?.requireAllLessons !== false,
       requireQuizPass: completionRules?.requireQuizPass !== false
@@ -322,7 +407,9 @@ export async function updateCourse(req, res) {
     nextStatus = "published";
   }
 
+  const prevFiles = collectCourseMediaFiles(course);
   const modulesPayload = buildModulesPayload(req.body);
+  const notesPayload = buildNotesPayload(req.body, modulesPayload);
   const flatLegacyLessons = modulesPayload.flatMap((m) =>
     m.lessons.map((l) => ({ title: l.title, video: l.videoUrl || "" }))
   );
@@ -332,13 +419,14 @@ export async function updateCourse(req, res) {
   course.category = category._id;
   course.level = req.body.level;
   course.price = req.body.price ?? course.price;
-  if (req.body.thumbnail !== undefined && req.body.thumbnail !== "") {
+  if (req.body.thumbnail !== undefined) {
     course.thumbnail = req.body.thumbnail;
   }
   course.objectives = req.body.objectives || [];
   course.requirements = req.body.requirements || [];
   course.modules = modulesPayload;
   course.lessons = flatLegacyLessons;
+  course.notes = notesPayload;
   if (req.body.completionRules) {
     course.completionRules = {
       requireAllLessons: req.body.completionRules.requireAllLessons !== false,
@@ -353,6 +441,18 @@ export async function updateCourse(req, res) {
 
   await course.save();
   await syncCourseQuizzes(course, modulesPayload, req.body);
+
+  // Clean up replaced/removed disk files
+  const nextFiles = collectCourseMediaFiles(course);
+  for (const f of prevFiles.thumbnails) {
+    if (!nextFiles.thumbnails.has(f)) deleteStoredFile("thumbnails", f);
+  }
+  for (const f of prevFiles.notes) {
+    if (!nextFiles.notes.has(f)) deleteStoredFile("notes", f);
+  }
+  for (const f of prevFiles.videos) {
+    if (!nextFiles.videos.has(f)) deleteStoredFile("videos", f);
+  }
 
   invalidateCachePrefix("stats:");
   await recordLog("Course submission", req.user.name, `Updated ${course.title} (${nextStatus})`);
@@ -371,6 +471,7 @@ export async function deleteCourse(req, res) {
     throw new ApiError(404, "Course not found.");
   }
 
+  const prevFiles = collectCourseMediaFiles(course);
   const quizzes = await Quiz.find({ course: course._id }).select("_id").lean();
   const quizIds = quizzes.map((q) => q._id);
 
@@ -382,6 +483,10 @@ export async function deleteCourse(req, res) {
     Quiz.deleteMany({ course: course._id }),
     Course.deleteOne({ _id: course._id })
   ]);
+
+  for (const f of prevFiles.thumbnails) deleteStoredFile("thumbnails", f);
+  for (const f of prevFiles.notes) deleteStoredFile("notes", f);
+  for (const f of prevFiles.videos) deleteStoredFile("videos", f);
 
   invalidateCachePrefix("stats:");
   res.json({ ok: true });

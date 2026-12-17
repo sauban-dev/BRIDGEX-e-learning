@@ -95,8 +95,19 @@ describe("Student API", () => {
       .get(`/api/student/courses/${course.id}/learn`)
       .set("Authorization", `Bearer ${token}`);
     expect(learnRes.status).toBe(200);
+    expect(learnRes.body.enrollment.progress).toBe(0);
     const lessonIds = learnRes.body.course.modules[0].lessons.map((l) => l.id);
     expect(lessonIds).toHaveLength(2);
+
+    // Viewing learning content / bookmarking last lesson must NOT increase course progress
+    await request(app)
+      .patch(`/api/student/courses/${course.id}/last-lesson`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ lessonId: lessonIds[0] });
+    const afterBookmark = await request(app)
+      .get(`/api/student/courses/${course.id}/learn`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(afterBookmark.body.enrollment.progress).toBe(0);
 
     // Complete lesson 1 -> progress 50%
     const comp1 = await request(app)
@@ -180,12 +191,17 @@ describe("Student API", () => {
       .set("Authorization", `Bearer ${token}`);
     expect(revokedPdf.status).toBe(403);
 
-    // Course review
+    // Course review create, update, delete
     const revRes = await request(app)
       .post(`/api/student/courses/${course.id}/review`)
       .set("Authorization", `Bearer ${token}`)
       .send({ rating: 5, comment: "Clear and helpful lessons!" });
     expect(revRes.status).toBe(201);
+
+    const delRev = await request(app)
+      .delete(`/api/student/courses/${course.id}/review`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(delRev.status).toBe(200);
 
     const overviewRes = await request(app)
       .get("/api/student/overview")

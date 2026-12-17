@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { objectIdSchema } from "./adminValidators.js";
 
-const MAX_THUMBNAIL_BYTES = 1024 * 1024; // 1 MB decoded
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024; // 5 MB
 
-function validateThumbnailDataUrl(val) {
+function validateThumbnailValue(val) {
   if (!val) return true;
-  if (/^https?:\/\//i.test(val)) return true;
-  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(val);
+  if (/^(\/api\/media\/thumbnails\/|https?:\/\/)/i.test(val)) return true;
+  const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(val);
   if (!match) return false;
   const base64 = match[2];
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
@@ -30,12 +30,50 @@ const resourceSchema = z
   })
   .strict();
 
+const mediaMetaInputSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(260),
+    originalName: z.string().trim().max(260).optional().default(""),
+    mimeType: z.string().trim().max(120).optional().default(""),
+    size: z.coerce.number().min(0).optional().default(0),
+    url: z.string().trim().min(1).max(500)
+  })
+  .strict();
+
+const courseNoteInputSchema = z
+  .object({
+    id: z.string().trim().optional(),
+    title: z.string().trim().min(1, "Note title is required.").max(180),
+    description: z.string().trim().max(1000).optional().default(""),
+    scope: z.enum(["course", "module", "lesson"]).optional().default("course"),
+    moduleId: z.string().trim().optional().default(""),
+    lessonId: z.string().trim().optional().default(""),
+    moduleIndex: z.coerce.number().int().min(-1).optional(),
+    lessonIndex: z.coerce.number().int().min(-1).optional(),
+    fileName: z.string().trim().min(1).max(260),
+    originalName: z.string().trim().max(260).optional().default(""),
+    mimeType: z.string().trim().max(120).optional().default("application/pdf"),
+    size: z.coerce.number().min(0).optional().default(0),
+    url: z.string().trim().min(1).max(500)
+  })
+  .strict();
+
 const moduleLessonInputSchema = z
   .object({
     id: z.string().trim().optional(),
-    title: z.string().trim().min(1, "Lesson title is required.").max(180),
+    title: z.string().trim().min(1, "Video title is required.").max(180),
+    contentType: z
+      .enum(["recorded_video", "external_url"], {
+        errorMap: () => ({
+          message:
+            "Video lessons only support recorded video upload or video URL. Upload PDF notes in Study Materials."
+        })
+      })
+      .optional()
+      .default("external_url"),
     videoUrl: z.string().trim().max(1000).optional().default(""),
     video: z.string().trim().max(1000).optional().default(""),
+    videoFile: mediaMetaInputSchema.nullable().optional(),
     description: z.string().trim().max(4000).optional().default(""),
     duration: z.string().trim().max(40).optional().default(""),
     resources: z.array(resourceSchema).optional().default([])
@@ -89,8 +127,8 @@ export const instructorCourseBodySchema = z
       .string()
       .optional()
       .default("")
-      .refine(validateThumbnailDataUrl, {
-        message: "Thumbnail must be a valid PNG, JPEG, or WebP data URL up to 1 MB."
+      .refine(validateThumbnailValue, {
+        message: "Thumbnail must be an uploaded JPG/JPEG/PNG/WebP image or valid URL."
       }),
     objectives: z.array(z.string().trim()).optional().default([]),
     requirements: z.array(z.string().trim()).optional().default([]),
@@ -106,6 +144,7 @@ export const instructorCourseBodySchema = z
       )
       .optional()
       .default([]),
+    notes: z.array(courseNoteInputSchema).optional().default([]),
     completionRules: completionRulesSchema.optional(),
     quiz: embeddedQuizInputSchema.optional(),
     quizzes: z.array(embeddedQuizInputSchema).optional().default([]),

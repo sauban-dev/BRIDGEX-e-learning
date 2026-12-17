@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { createApp } from "../src/app.js";
 import { Category, Course, Quiz, Review, Settings, User } from "../src/models/index.js";
+import { deleteStoredFile } from "../src/services/storageService.js";
 import { clearTestDB, setupTestDB, teardownTestDB } from "./setup.js";
 
 const app = createApp({ serveFrontend: false });
@@ -196,5 +197,123 @@ describe("Instructor API", () => {
       .delete(`/api/instructor/quizzes/${qCreate.body.id}`)
       .set("Authorization", `Bearer ${token}`);
     expect(qDel.status).toBe(200);
+
+    // Phase 2: Upload thumbnail, PDF note & video, attach to course, and test protected media streaming
+    const pngTiny = Buffer.from(
+      "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f80f000101010018dd8d520000000049454e44ae426082",
+      "hex"
+    );
+    const thumbUp = await request(app)
+      .post("/api/instructor/media/thumbnail")
+      .set("Authorization", `Bearer ${token}`)
+      .attach("file", pngTiny, { filename: "thumb.png", contentType: "image/png" });
+    expect(thumbUp.status).toBe(201);
+    expect(thumbUp.body.url).toContain("/api/media/thumbnails/");
+
+    const pdfSample = Buffer.from("%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n");
+    const pdfUp = await request(app)
+      .post("/api/instructor/media/pdf")
+      .set("Authorization", `Bearer ${token}`)
+      .attach("file", pdfSample, { filename: "syllabus.pdf", contentType: "application/pdf" });
+    expect(pdfUp.status).toBe(201);
+    expect(pdfUp.body.url).toContain("/api/media/notes/");
+
+    const videoSample = Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex");
+    const vidUp = await request(app)
+      .post("/api/instructor/media/video")
+      .set("Authorization", `Bearer ${token}`)
+      .attach("file", videoSample, { filename: "lesson1.mp4", contentType: "video/mp4" });
+    expect(vidUp.status).toBe(201);
+    expect(vidUp.body.url).toContain("/api/media/videos/");
+
+    // PDF / Study Material must be rejected as a lesson contentType
+    const invalidLesson = await request(app)
+      .put(`/api/instructor/courses/${myCourse.id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        title: "Python Data",
+        description: "Updated desc",
+        cat: "Data Science",
+        level: "Intermediate",
+        modules: [
+          {
+            title: "Module 1",
+            lessons: [{ title: "Bad Lesson", contentType: "pdf_note" }]
+          }
+        ]
+      });
+    expect(invalidLesson.status).toBe(400);
+
+    // Update course with recorded video + URL video + separate Study Material associated by index
+    const updCourse = await request(app)
+      .put(`/api/instructor/courses/${myCourse.id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        title: "Python Data",
+        description: "Updated desc",
+        cat: "Data Science",
+        level: "Intermediate",
+        thumbnail: thumbUp.body.url,
+        modules: [
+          {
+            title: "Module 1",
+            lessons: [
+              {
+                title: "Recorded Video Lesson",
+                contentType: "recorded_video",
+                videoFile: {
+                  fileName: vidUp.body.fileName,
+                  originalName: vidUp.body.originalName,
+                  mimeType: vidUp.body.mimeType,
+                  size: vidUp.body.size,
+                  url: vidUp.body.url
+                }
+              },
+              {
+                title: "External URL Lesson",
+                contentType: "external_url",
+                videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+              }
+            ]
+          }
+        ],
+        notes: [
+          {
+            title: "Syllabus PDF",
+            description: "Overview",
+            scope: "lesson",
+            moduleIndex: 0,
+            lessonIndex: 0,
+            fileName: pdfUp.body.fileName,
+            originalName: pdfUp.body.originalName,
+            mimeType: pdfUp.body.mimeType,
+            size: pdfUp.body.size,
+            url: pdfUp.body.url
+          }
+        ]
+      });
+    expect(updCourse.status).toBe(200);
+    expect(updCourse.body.notes).toHaveLength(1);
+    expect(updCourse.body.notes[0].lessonId).toBe(updCourse.body.modules[0].lessons[0].id);
+    expect(updCourse.body.notes[0].moduleId).toBe(updCourse.body.modules[0].id);
+
+    const pubThumb = await request(app).get(thumbUp.body.url);
+    expect(pubThumb.status).toBe(200);
+
+    const unauthPdf = await request(app).get(pdfUp.body.url);
+    expect(unauthPdf.status).toBe(401);
+
+    const instPdf = await request(app).get(`${pdfUp.body.url}?token=${token}`);
+    expect(instPdf.status).toBe(200);
+    expect(instPdf.headers["content-type"]).toContain("application/pdf");
+
+    const rangeVid = await request(app)
+      .get(`${vidUp.body.url}?token=${token}`)
+      .set("Range", "bytes=0-10");
+    expect(rangeVid.status).toBe(206);
+
+    deleteStoredFile("thumbnails", thumbUp.body.fileName);
+    deleteStoredFile("notes", pdfUp.body.fileName);
+    deleteStoredFile("videos", vidUp.body.fileName);
   });
 });

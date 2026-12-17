@@ -19,6 +19,7 @@ const envSchema = z.object({
     .min(16, "JWT_SECRET must be at least 16 characters long (see backend/.env.example)"),
   JWT_EXPIRES_IN: z.string().min(1).default("1d"),
   CLIENT_ORIGIN: z.string().default("http://localhost:5173"),
+  GOOGLE_CLIENT_ID: z.string().optional().default(""),
   SERVE_FRONTEND: booleanFlag.default(false),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info")
 });
