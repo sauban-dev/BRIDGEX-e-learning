@@ -1,3 +1,11 @@
+(function () {
+if (window.__bxStudentAbort) {
+    window.__bxStudentAbort.abort();
+}
+const __ac = new AbortController();
+window.__bxStudentAbort = __ac;
+const __sig = { signal: __ac.signal };
+
 /* ==============================
    STUDENT INFORMATION & AUTH
 ============================== */
@@ -50,8 +58,16 @@ document.getElementById("today").textContent =
     });
 
 document.querySelectorAll('.logout, #profMenu a[href="/login"]').forEach(link => {
-    link.addEventListener("click", () => {
+    link.addEventListener("click", async e => {
+        e.preventDefault();
+        try {
+            await fetch("/api/auth/logout", { method: "POST" });
+        } catch {}
+        try {
+            window.google?.accounts?.id?.disableAutoSelect?.();
+        } catch {}
         window.BX.auth.clearAuth();
+        window.location.assign("/login?role=student");
     });
 });
 
@@ -100,8 +116,8 @@ pairs.forEach(([b, m]) => {
         const open = !menu.classList.contains("open");
 
         pairs.forEach(([bb, mm]) => {
-            document.getElementById(mm).classList.remove("open");
-            document.getElementById(bb).setAttribute("aria-expanded", "false");
+            document.getElementById(mm)?.classList.remove("open");
+            document.getElementById(bb)?.setAttribute("aria-expanded", "false");
         });
 
         menu.classList.toggle("open", open);
@@ -111,10 +127,10 @@ pairs.forEach(([b, m]) => {
 
 document.addEventListener("click", () => {
     pairs.forEach(([bb, mm]) => {
-        document.getElementById(mm).classList.remove("open");
-        document.getElementById(bb).setAttribute("aria-expanded", "false");
+        document.getElementById(mm)?.classList.remove("open");
+        document.getElementById(bb)?.setAttribute("aria-expanded", "false");
     });
-});
+}, __sig);
 
 
 /* ==============================
@@ -122,11 +138,13 @@ document.addEventListener("click", () => {
 ============================== */
 
 document.addEventListener("keydown", e => {
+    if (!document.getElementById("sidebar")) return;
     if (e.key === "Escape") {
         toggleSb(false);
         document.body.click();
+        document.getElementById("bxQuizModal")?.remove();
     }
-});
+}, __sig);
 
 
 /* ==============================
@@ -135,6 +153,7 @@ document.addEventListener("keydown", e => {
 
 function toast(msg) {
     const t = document.getElementById("toast");
+    if (!t) return;
 
     t.textContent = msg;
     t.classList.add("show");
@@ -143,7 +162,7 @@ function toast(msg) {
 
     t._t = setTimeout(() => {
         t.classList.remove("show");
-    }, 2200);
+    }, 2600);
 }
 
 
@@ -189,6 +208,279 @@ let q = "";
 let tab = "progress";
 
 
+function courseThumbHtml(course, index) {
+    const bg = colors[index % 4];
+    const fallback = `<div style="width:100%;height:100%;display:${course.thumbnail ? "none" : "flex"};align-items:center;justify-content:center;color:#ffffff;font-size:1.8rem;"><i class="fa-solid fa-graduation-cap"></i></div>`;
+    if (course.thumbnail) {
+        return `<div class="thumb" style="background:${bg};padding:0;overflow:hidden;"><img src="${esc(course.thumbnail)}" alt="${esc(course.title)}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">${fallback}</div>`;
+    }
+    return `<div class="thumb" style="background:${bg}">${fallback}</div>`;
+}
+
+function openCertificatePreviewModal(cert) {
+    document.getElementById("bxCertPreviewModal")?.remove();
+    const sig = cert.signatories || {};
+    const modal = document.createElement("div");
+    modal.id = "bxCertPreviewModal";
+    modal.style.cssText =
+        "position:fixed;inset:0;background:rgba(4,36,107,0.72);z-index:240;display:grid;place-items:center;padding:16px";
+    modal.innerHTML = `
+        <div style="width:min(880px,100%);max-height:94vh;overflow-y:auto">
+            <div style="background:#04246B;border-radius:12px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.35);display:grid;grid-template-columns:1fr 90px;grid-template-rows:88px 1fr;min-height:490px;">
+                <div style="grid-column:1/3;grid-row:1;display:flex;justify-content:space-between;align-items:center;padding-left:36px;overflow:hidden;">
+                    <span style="color:#fff;font-size:1.75rem;font-weight:800;">BridgeX</span>
+                    <div style="display:flex;align-items:stretch;height:100%;">
+                        <div style="width:86px;background:#04246B;position:relative;">
+                            <div style="position:absolute;width:64px;height:64px;border-radius:50%;background:#58B8EB;top:-10px;left:0;"></div>
+                            <div style="position:absolute;width:54px;height:54px;background:#FFD100;bottom:0;right:0;"></div>
+                        </div>
+                        <div style="width:86px;background:#04246B;display:grid;place-items:center;">
+                            <div style="width:68px;height:68px;border-radius:50%;border:20px solid #F57C00;"></div>
+                        </div>
+                        <div style="width:90px;background:#FFD100;display:grid;place-items:center;">
+                            <div style="width:76px;height:76px;border-radius:50%;background:#04246B;display:grid;place-items:center;color:#FFD100;font-size:2rem;">✦</div>
+                        </div>
+                    </div>
+                </div>
+                <div style="grid-column:1;grid-row:2;background:#FFFFFF;border-top-left-radius:26px;border-bottom-right-radius:34px;padding:34px 42px 24px;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div>
+                        <h1 style="margin:0;font-size:2.5rem;font-weight:800;color:#2B3990;line-height:1;">CERTIFICATE</h1>
+                        <div style="color:#F57C00;font-size:1rem;font-weight:600;letter-spacing:1.5px;margin-top:4px;">OF COMPLETION</div>
+                        <div style="display:flex;align-items:center;gap:14px;margin:16px 0 20px;">
+                            <div style="flex:1;height:1px;background:#9CA3AF;"></div>
+                            <div style="width:52px;height:52px;border-radius:50%;background:#063A7D;border:4px solid #D9B24C;display:grid;place-items:center;color:#FFD100;font-weight:800;">★</div>
+                        </div>
+                        <div style="font-size:0.84rem;font-weight:600;letter-spacing:0.6px;color:#1F2430;margin-bottom:6px;">THIS CERTIFICATE IS PROUDLY PRESENTED TO</div>
+                        <div style="font-size:2rem;font-weight:800;color:#141B38;margin-bottom:12px;">${esc(cert.studentName || studentUser.name)}</div>
+                        <p style="margin:0;color:#2D3342;line-height:1.55;font-size:0.93rem;">
+                            For successfully completing <strong>${esc(cert.course)}</strong> at ${esc(sig.organizationName || "BridgeX Learning")},
+                            recognizing your dedication, commitment, and enthusiasm towards learning and professional growth. Congratulations on your achievement!
+                        </p>
+                    </div>
+                    <div style="margin-top:24px;">
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:16px;">
+                            <div>
+                                <div style="font-weight:700;color:#141B38;">${esc(sig.leftName || "Shyamjith")}</div>
+                                <div style="font-size:0.82rem;color:#4B5563;">${esc(sig.leftTitle || "Chief Executive Officer")}</div>
+                            </div>
+                            <div>
+                                <div style="font-weight:700;color:#141B38;">${esc(sig.rightName || "Muhammed Souban")}</div>
+                                <div style="font-size:0.82rem;color:#4B5563;">${esc(sig.rightTitle || "Managing Director")}</div>
+                            </div>
+                        </div>
+                        <div style="font-size:0.75rem;color:#64748B;">Certificate ID: ${esc(cert.certId)} · Issued: ${new Date(cert.issuedAt).toLocaleDateString()}</div>
+                    </div>
+                </div>
+                <div style="grid-column:2;grid-row:2;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding-bottom:26px;">
+                    <div style="width:100%;">
+                        <div style="height:44px;background:#58B8EB;border-radius:44px 44px 0 0;"></div>
+                        <div style="height:42px;background:#FFD100;border-radius:44px 44px 0 0;"></div>
+                        <div style="padding:4px 0;background:#04246B;display:grid;gap:6px;">
+                            <div style="height:7px;background:#F57C00;"></div>
+                            <div style="height:7px;background:#F57C00;"></div>
+                            <div style="height:7px;background:#F57C00;"></div>
+                            <div style="height:7px;background:#F57C00;"></div>
+                        </div>
+                        <div style="height:44px;border:18px solid #58B8EB;border-top:0;border-radius:0 0 44px 44px;"></div>
+                    </div>
+                    <div style="writing-mode:vertical-rl;transform:rotate(180deg);color:#fff;font-size:0.8rem;">${esc(sig.websiteUrl || "bridgex.com")}</div>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+                <button type="button" class="btn btn-light btn-sm" id="bxCertPrint">Print</button>
+                <button type="button" class="btn btn-primary btn-sm" id="bxCertDl">Download PDF</button>
+                <button type="button" class="btn btn-line btn-sm" style="color:#fff;border-color:#fff;" id="bxCertClose">Close</button>
+            </div>
+        </div>`;
+    modal.querySelector("#bxCertPrint").onclick = () => window.print();
+    modal.querySelector("#bxCertDl").onclick = () => downloadCertificatePdf(cert.certId);
+    modal.querySelector("#bxCertClose").onclick = () => modal.remove();
+    modal.addEventListener("click", ev => {
+        if (ev.target === modal) modal.remove();
+    });
+    document.body.appendChild(modal);
+}
+
+/* ==============================
+   CERTIFICATE DOWNLOAD
+============================== */
+
+async function downloadCertificatePdf(certId) {
+    try {
+        const token = window.BX.auth.getToken();
+        const res = await fetch(
+            `/api/student/certificates/${encodeURIComponent(certId)}/pdf`,
+            { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (res.status === 401) {
+            window.BX.auth.clearAuth();
+            window.location.replace("/login?role=student");
+            return;
+        }
+        if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.message || "Unable to download certificate.");
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `BridgeX-Certificate-${certId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        toast(err.message || "Certificate download failed.");
+    }
+}
+
+
+/* ==============================
+   INTERACTIVE QUIZ MODAL
+============================== */
+
+function openQuizModal(quiz) {
+    document.getElementById("bxQuizModal")?.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "bxQuizModal";
+    modal.style.cssText =
+        "position:fixed;inset:0;background:rgba(23,43,61,.55);z-index:200;display:grid;place-items:center;padding:16px";
+
+    const answers = quiz.questions.map(() => -1);
+
+    const renderQuizBody = (result = null) => {
+        if (result) {
+            modal.innerHTML = `
+                <div class="card" style="width:min(560px,100%);max-height:90vh;overflow-y:auto">
+                    <div class="card-head" style="margin-bottom:14px">
+                        <h2>${esc(quiz.title)}</h2>
+                        <button type="button" class="btn btn-line btn-sm" id="bxQuizClose">Close</button>
+                    </div>
+                    <div style="padding:22px;border-radius:14px;text-align:center;background:${
+                        result.passed ? "#e0f3e9" : "#fff0ee"
+                    };color:${result.passed ? "#26734e" : "#c34d42"}">
+                        <h3 style="font-size:1.45rem;margin-bottom:6px">${
+                            result.passed ? "Passed!" : "Not Passed"
+                        }</h3>
+                        <p style="font-weight:600">
+                            Score: ${result.score}/${result.total} (${result.percentage}%)
+                            · ${result.correctCount}/${result.questionCount} correct
+                        </p>
+                        <small style="display:block;margin-top:6px">Pass mark: ${result.passScore}%</small>
+                        ${
+                            result.certificateIssued
+                                ? `<p style="margin-top:10px">Certificate earned: <b>${esc(
+                                      result.certificateId
+                                  )}</b></p>`
+                                : ""
+                        }
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:16px;gap:10px">
+                        <button type="button" class="btn btn-primary" id="bxQuizDone">Done</button>
+                    </div>
+                </div>`;
+            modal.querySelector("#bxQuizClose").onclick = () => modal.remove();
+            modal.querySelector("#bxQuizDone").onclick = () => modal.remove();
+            return;
+        }
+
+        modal.innerHTML = `
+            <div class="card" style="width:min(720px,100%);max-height:90vh;overflow-y:auto">
+                <div class="card-head" style="margin-bottom:12px">
+                    <div>
+                        <h2>${esc(quiz.title)}</h2>
+                        <small style="color:var(--muted)">
+                            ${esc(quiz.course)} · Pass mark: ${quiz.passScore}% · ${quiz.questions.length} question(s)
+                        </small>
+                    </div>
+                    <button type="button" class="btn btn-line btn-sm" id="bxQuizClose">Close</button>
+                </div>
+                ${quiz.description ? `<p class="sub">${esc(quiz.description)}</p>` : ""}
+                <div style="display:grid;gap:14px">
+                    ${quiz.questions
+                        .map(
+                            (qItem, qIdx) => `
+                        <div style="padding:14px;border-radius:12px;background:var(--bg);border:1px solid var(--line)">
+                            <p style="font-weight:600;margin-bottom:10px">
+                                ${qIdx + 1}. ${esc(qItem.q)}
+                                <small style="color:var(--muted)">(${qItem.m} marks)</small>
+                            </p>
+                            <div style="display:grid;gap:8px">
+                                ${qItem.o
+                                    .map(
+                                        (opt, oIdx) => `
+                                    <label style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:var(--white);border:1px solid var(--line);cursor:pointer">
+                                        <input type="radio" name="bx_q_${qIdx}" value="${oIdx}" data-qi="${qIdx}">
+                                        <span>${esc(opt)}</span>
+                                    </label>
+                                `
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                    `
+                        )
+                        .join("")}
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px">
+                    <button type="button" class="btn btn-line" id="bxQuizCancel">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="bxQuizSubmit">Submit Quiz</button>
+                </div>
+            </div>`;
+
+        modal.querySelector("#bxQuizClose").onclick = () => modal.remove();
+        modal.querySelector("#bxQuizCancel").onclick = () => modal.remove();
+
+        modal.querySelectorAll("input[type='radio']").forEach(radio => {
+            radio.addEventListener("change", () => {
+                answers[Number(radio.dataset.qi)] = Number(radio.value);
+            });
+        });
+
+        modal.querySelector("#bxQuizSubmit").onclick = async () => {
+            const unanswered = answers.filter(a => a < 0).length;
+            if (
+                unanswered > 0 &&
+                !window.confirm(
+                    `You have ${unanswered} unanswered question(s). Unanswered questions earn 0 marks. Submit anyway?`
+                )
+            ) {
+                return;
+            }
+            const submitBtn = modal.querySelector("#bxQuizSubmit");
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Submitting...";
+            try {
+                const result = await window.BX.api(
+                    "POST",
+                    `/student/quizzes/${encodeURIComponent(quiz.id)}/attempt`,
+                    { answers },
+                    reqOpts
+                );
+                await loadAllData();
+                renderQuizBody(result);
+                if (result.certificateIssued) {
+                    toast(`Passed! Certificate ${result.certificateId} earned.`);
+                } else {
+                    toast(
+                        `Quiz submitted: ${result.percentage}% (${result.passed ? "Passed" : "Not Passed"})`
+                    );
+                }
+            } catch (err) {
+                toast(err.message || "Unable to submit quiz.");
+                submitBtn.disabled = false;
+                submitBtn.textContent = "Submit Quiz";
+            }
+        };
+    };
+
+    renderQuizBody();
+    document.body.appendChild(modal);
+}
+
+
 /* ==============================
    HYDRATION HELPERS
 ============================== */
@@ -219,6 +511,129 @@ function renderCharts() {
     }
 }
 
+function computeAchievements() {
+    const completedCoursesCount = myCourses.filter(c => c.progress >= 100).length;
+    const validCertCount = certificatesList.filter(c => c.status === "valid").length;
+    const bestQuiz = quizzesList.reduce(
+        (max, qz) => (qz.bestScore !== null && qz.bestScore > max ? qz.bestScore : max),
+        0
+    );
+    const passedQuizzesCount = quizzesList.filter(qz => qz.passed).length;
+    const streak = overview.streakDays || 0;
+    const lessonsDone = overview.lessonsCompleted || 0;
+    const hoursDone = overview.totalStudyHours || 0;
+
+    return [
+        {
+            icon: "flame",
+            title: "7-day streak",
+            desc: streak >= 7 ? "Learn 7 days in a row." : `${streak} of 7 days done.`,
+            unlocked: streak >= 7,
+            pct: Math.min(100, Math.round((streak / 7) * 100))
+        },
+        {
+            icon: "star",
+            title: "Top scorer",
+            desc: bestQuiz >= 95 ? "Score 95% or more on a quiz." : `Best quiz score: ${bestQuiz}%.`,
+            unlocked: bestQuiz >= 95,
+            pct: Math.min(100, Math.round((bestQuiz / 95) * 100))
+        },
+        {
+            icon: "cert",
+            title: "First certificate",
+            desc: "Complete your first course.",
+            unlocked: validCertCount >= 1,
+            pct: validCertCount >= 1 ? 100 : 0
+        },
+        {
+            icon: "code",
+            title: "First lesson",
+            desc: "Complete your first lesson.",
+            unlocked: lessonsDone >= 1,
+            pct: lessonsDone >= 1 ? 100 : 0
+        },
+        {
+            icon: "bolt",
+            title: "30-day streak",
+            desc: `${Math.min(30, streak)} of 30 days done.`,
+            unlocked: streak >= 30,
+            pct: Math.min(100, Math.round((streak / 30) * 100))
+        },
+        {
+            icon: "trophy",
+            title: "Course master",
+            desc: `Complete 5 courses. ${completedCoursesCount} of 5 done.`,
+            unlocked: completedCoursesCount >= 5,
+            pct: Math.min(100, Math.round((completedCoursesCount / 5) * 100))
+        },
+        {
+            icon: "quiz",
+            title: "Quiz champion",
+            desc: `Pass 10 quizzes. ${passedQuizzesCount} of 10 done.`,
+            unlocked: passedQuizzesCount >= 10,
+            pct: Math.min(100, Math.round((passedQuizzesCount / 10) * 100))
+        },
+        {
+            icon: "clock",
+            title: "50 hours",
+            desc: `Study for 50 hours. ${hoursDone} of 50 done.`,
+            unlocked: hoursDone >= 50,
+            pct: Math.min(100, Math.round((hoursDone / 50) * 100))
+        }
+    ];
+}
+
+function hydrateAchievements() {
+    const badges = computeAchievements();
+    const unlockedCount = badges.filter(b => b.unlocked).length;
+
+    const dashSection = document.querySelectorAll("#view-dashboard > .grid2")[1];
+    const dashAchCard = dashSection?.querySelectorAll(".card")[1];
+    if (dashAchCard) {
+        const sub = dashAchCard.querySelector(".sub");
+        const container = dashAchCard.querySelector(".badges");
+        if (sub) sub.textContent = `${unlockedCount} of ${badges.length} badges unlocked.`;
+        if (container) {
+            container.innerHTML = badges
+                .slice(0, 6)
+                .map(
+                    b => `
+                <div class="badge ${b.unlocked ? "" : "locked"}">
+                    <span class="ic"><svg class="i"><use href="#${b.icon}"></use></svg></span>
+                    ${esc(b.title)}
+                </div>`
+                )
+                .join("");
+        }
+    }
+
+    const viewAch = document.getElementById("view-achievements");
+    if (viewAch) {
+        const sub = viewAch.querySelector(".page-head p");
+        const grid = viewAch.querySelector(".agrid");
+        if (sub) {
+            sub.textContent = `${unlockedCount} of ${badges.length} badges unlocked. Keep learning to earn the rest.`;
+        }
+        if (grid) {
+            grid.innerHTML = badges
+                .map(
+                    b => `
+                <div class="card ach ${b.unlocked ? "" : "locked"}">
+                    <span class="ic"><svg class="i"><use href="#${b.icon}"></use></svg></span>
+                    <h4>${esc(b.title)}</h4>
+                    <p>${esc(b.desc)}</p>
+                    ${
+                        b.unlocked
+                            ? '<span class="tag">Unlocked</span>'
+                            : `<div class="bar"><i data-w="${b.pct}"></i></div>`
+                    }
+                </div>`
+                )
+                .join("");
+        }
+    }
+}
+
 function hydrateDashboard() {
     const statEls = document.querySelectorAll("#view-dashboard .stats .stat b[data-count]");
     const counts = [
@@ -233,8 +648,8 @@ function hydrateDashboard() {
     });
 
     const resumeCard = document.querySelector("#view-dashboard .resume");
+    const nextCourse = myCourses.find(c => c.progress < 100) || myCourses[0];
     if (resumeCard) {
-        const nextCourse = myCourses.find(c => c.progress < 100) || myCourses[0];
         const h3 = resumeCard.querySelector("h3");
         const tag = resumeCard.querySelector(".tag");
         const pctBold = resumeCard.querySelector(".meta b");
@@ -249,7 +664,7 @@ function hydrateDashboard() {
                 barFill.style.width = `${nextCourse.progress}%`;
             }
             if (link) {
-                link.href = "#learning";
+                link.href = `/learn/${nextCourse.id}`;
                 link.textContent = "Open lesson";
             }
         } else {
@@ -270,15 +685,20 @@ function hydrateDashboard() {
     const dashCourses = document.querySelector("#view-dashboard .courses");
     if (dashCourses) {
         dashCourses.innerHTML = myCourses.length
-            ? myCourses.slice(0, 4).map((c, i) => `
-                <article class="course">
-                    <div class="thumb" style="background:${colors[i % 4]}">${esc(c.tag)}</div>
+            ? myCourses
+                  .slice(0, 4)
+                  .map(
+                      (c, i) => `
+                <article class="course" style="cursor:pointer" data-open-course="${esc(c.id)}">
+                    ${courseThumbHtml(c, i)}
                     <h4>${esc(c.title)}</h4>
-                    <small>${c.modules || 0} modules</small>
+                    <small>${c.modules || 0} lessons</small>
                     <div class="bar"><i data-w="${c.progress}"></i></div>
                     <span class="pct">${c.progress === 100 ? "Completed" : c.progress + "% complete"}</span>
                 </article>
-            `).join("")
+            `
+                  )
+                  .join("")
             : `<div class="empty" style="grid-column:1/-1"><b>No enrolled courses</b>Visit Explore Courses to enroll.</div>`;
     }
 
@@ -288,13 +708,18 @@ function hydrateDashboard() {
         const quizListEl = cards[0]?.querySelector(".list");
         if (quizListEl) {
             quizListEl.innerHTML = quizzesList.length
-                ? quizzesList.slice(0, 3).map(qz => `
+                ? quizzesList
+                      .slice(0, 3)
+                      .map(
+                          qz => `
                     <div class="row">
                         <span class="ic"><svg class="i"><use href="#quiz"></use></svg></span>
                         <div><b>${esc(qz.title)}</b><small>${esc(qz.course)}, ${qz.questions.length} questions</small></div>
                         <span class="end">${qz.attempted ? `${qz.bestScore}%` : "Available"}</span>
                     </div>
-                `).join("")
+                `
+                      )
+                      .join("")
                 : `<div class="empty"><b>No quizzes available</b>Enroll in a course with quizzes to see them here.</div>`;
         }
     }
@@ -303,24 +728,34 @@ function hydrateDashboard() {
     if (dashCertList) {
         const validCerts = certificatesList.filter(c => c.status === "valid");
         dashCertList.innerHTML = validCerts.length
-            ? validCerts.slice(0, 3).map(c => `
+            ? validCerts
+                  .slice(0, 3)
+                  .map(
+                      c => `
                 <div class="row">
                     <span class="ic"><svg class="i"><use href="#cert"></use></svg></span>
                     <div><b>${esc(c.course)}</b><small>Issued ${new Date(c.issuedAt).toLocaleDateString()} (${esc(c.certId)})</small></div>
-                    <a class="btn btn-primary end" style="padding:8px 18px;color:#fff" href="#certificates">View</a>
+                    <button type="button" class="btn btn-primary end" style="padding:8px 18px;color:#fff" data-cert-download="${esc(c.certId)}">Download PDF</button>
                 </div>
-            `).join("")
-            : `<div class="empty"><b>No certificates yet</b>Complete an enrolled course to earn your first certificate.</div>`;
+            `
+                  )
+                  .join("")
+            : `<div class="empty"><b>No certificates yet</b>Complete all required lessons and quizzes to earn your certificate.</div>`;
     }
 
     const resumeBtn = document.querySelector("#view-dashboard .welcome .btn-light");
     if (resumeBtn) {
         resumeBtn.onclick = () => {
-            location.hash = myCourses.length ? "learning" : "explore";
+            if (nextCourse) {
+                window.location.assign(`/learn/${nextCourse.id}`);
+            } else {
+                location.hash = "explore";
+            }
         };
     }
 
     renderCharts();
+    hydrateAchievements();
 }
 
 function hydrateQuizzes() {
@@ -337,13 +772,24 @@ function hydrateQuizzes() {
         if (sub) sub.textContent = `${quizzesList.length} quiz${quizzesList.length === 1 ? "" : "zes"} available.`;
         if (list) {
             list.innerHTML = quizzesList.length
-                ? quizzesList.map(qz => `
+                ? quizzesList
+                      .map(qz => {
+                          const exhausted = qz.attemptsRemaining === 0;
+                          return `
                     <div class="row">
                         <span class="ic"><svg class="i"><use href="#quiz"></use></svg></span>
-                        <div><b>${esc(qz.title)}</b><small>${esc(qz.course)}, ${qz.questions.length} questions, pass ${qz.passScore}%</small></div>
-                        <button class="btn btn-primary btn-sm end" data-quiz-start="${esc(qz.id)}">${qz.attempted ? "Retake" : "Start quiz"}</button>
-                    </div>
-                `).join("")
+                        <div>
+                            <b>${esc(qz.title)}</b>
+                            <small>${esc(qz.course)} · ${qz.questions.length} questions · Pass ${qz.passScore}%</small>
+                        </div>
+                        <button class="btn btn-primary btn-sm end" data-quiz-start="${esc(qz.id)}" ${
+                              exhausted ? "disabled" : ""
+                          }>
+                            ${exhausted ? "Submitted" : qz.attempted ? "Retake quiz" : "Start quiz"}
+                        </button>
+                    </div>`;
+                      })
+                      .join("")
                 : `<div class="empty"><b>No quizzes available</b>Enroll in a course with a quiz to get started.</div>`;
         }
     }
@@ -356,7 +802,7 @@ function hydrateQuizzes() {
         if (sub) sub.textContent = `Across ${overview.quizzesCompleted || 0} completed attempts.`;
         const avg = overview.avgQuizScore || 0;
         const best = attempted.length ? Math.max(...attempted.map(a => a.bestScore)) : 0;
-        const passed = attempted.filter(a => a.bestScore >= a.passScore).length;
+        const passed = attempted.filter(a => a.passed).length;
         const passRate = attempted.length ? Math.round((passed / attempted.length) * 100) : 0;
 
         if (rows[0]) rows[0].textContent = `${avg}%`;
@@ -369,13 +815,24 @@ function hydrateQuizzes() {
         const list = completedCard.querySelector(".list");
         if (list) {
             list.innerHTML = attempted.length
-                ? attempted.map(qz => `
+                ? attempted
+                      .map(qz => {
+                          const exhausted = qz.attemptsRemaining === 0;
+                          return `
                     <div class="row">
                         <span class="score" style="--p:${qz.bestScore}"><span>${qz.bestScore}</span></span>
-                        <div><b>${esc(qz.title)}</b><small>${esc(qz.course)}${qz.lastAttemptAt ? `, ${new Date(qz.lastAttemptAt).toLocaleDateString()}` : ""}</small></div>
-                        <button class="btn btn-line btn-sm end" data-quiz-start="${esc(qz.id)}">Retake</button>
-                    </div>
-                `).join("")
+                        <div>
+                            <b>${esc(qz.title)} (${qz.passed ? "Passed" : "Failed"})</b>
+                            <small>${esc(qz.course)}${
+                                qz.lastAttemptAt ? `, ${new Date(qz.lastAttemptAt).toLocaleDateString()}` : ""
+                            } · Attempts: ${qz.attemptsUsed}</small>
+                        </div>
+                        <button class="btn btn-line btn-sm end" data-quiz-start="${esc(qz.id)}" ${
+                              exhausted ? "disabled" : ""
+                          }>${exhausted ? "Completed" : "Retake"}</button>
+                    </div>`;
+                      })
+                      .join("")
                 : `<div class="empty"><b>No completed quizzes</b>Start a quiz above to see your score here.</div>`;
         }
     }
@@ -385,30 +842,44 @@ function hydrateCertificates() {
     const container = document.querySelector("#view-certificates .certs");
     if (!container) return;
 
-    const earnedCards = certificatesList.map(c => `
+    const earnedCards = certificatesList.map(
+        c => `
         <article class="cert">
             <span class="seal"><svg class="i"><use href="#cert"></use></svg></span>
             <h3>${esc(c.course)}</h3>
+            <small>Student: ${esc(c.studentName || studentUser.name)}</small>
+            <small>Instructor: ${esc(c.instructor || "BridgeX Faculty")}</small>
             <small>Issued ${new Date(c.issuedAt).toLocaleDateString()} (${esc(c.status)})</small>
             <small class="id">Credential ID ${esc(c.certId)}</small>
-            <button class="btn btn-primary btn-sm" data-cert-download="${esc(c.certId)}">Download PDF</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-line btn-sm" data-cert-preview="${esc(c.certId)}">Preview</button>
+                <button class="btn btn-primary btn-sm" data-cert-download="${esc(c.certId)}" ${
+            c.status !== "valid" ? "disabled" : ""
+        }>Download PDF</button>
+                <a class="btn btn-line btn-sm" href="/verify/${esc(c.certId)}">Verify</a>
+            </div>
         </article>
-    `);
+    `
+    );
 
     const pendingCards = myCourses
-        .filter(c => c.progress < 100)
-        .map(c => `
+        .filter(c => !c.certificateId)
+        .map(
+            c => `
             <article class="cert pending">
                 <span class="seal"><svg class="i"><use href="#clock"></use></svg></span>
                 <h3>${esc(c.title)}</h3>
-                <small>${c.progress}% complete. Finish the course to earn this certificate.</small>
+                <small>${c.progress}% lessons complete. Complete all lessons and required quizzes to earn this certificate.</small>
                 <small class="id">&nbsp;</small>
-                <a class="btn btn-line btn-sm" href="#learning">Continue course</a>
+                <a class="btn btn-line btn-sm" href="/learn/${esc(c.id)}">Continue course</a>
             </article>
-        `);
+        `
+        );
 
     const html = earnedCards.concat(pendingCards).join("");
-    container.innerHTML = html || `<div class="card empty" style="grid-column:1/-1"><b>No certificates yet</b>Enroll and complete a course to earn a certificate.</div>`;
+    container.innerHTML =
+        html ||
+        `<div class="card empty" style="grid-column:1/-1"><b>No certificates yet</b>Enroll and complete a course to earn a certificate.</div>`;
 }
 
 function hydrateProgress() {
@@ -425,13 +896,17 @@ function hydrateProgress() {
     if (completionCard) {
         const head = `<h2>Course completion</h2><p class="sub">How far along each course is.</p>`;
         const skills = myCourses.length
-            ? myCourses.map(c => `
+            ? myCourses
+                  .map(
+                      c => `
                 <div class="skill">
                     <span>${esc(c.title)}</span>
                     <div class="bar"><i data-w="${c.progress}"></i></div>
                     <b>${c.progress}%</b>
                 </div>
-            `).join("")
+            `
+                  )
+                  .join("")
             : `<p class="sub">No enrolled courses yet.</p>`;
         completionCard.innerHTML = head + skills;
     }
@@ -529,18 +1004,18 @@ function renderLearning() {
 
     document.getElementById("learnList").innerHTML =
         list.length
-            ? list.map((c, i) => `
+            ? list
+                  .map(
+                      (c, i) => `
                 <div class="card lcard">
 
-                    <div class="thumb" style="background:${colors[i % 4]}">
-                        ${esc(c.tag)}
-                    </div>
+                    ${courseThumbHtml(c, i)}
 
                     <div>
                         <h3>${esc(c.title)}</h3>
 
                         <small style="color:var(--muted)">
-                            ${esc(c.next)}
+                            ${esc(c.next)} (${c.completedCount || 0}/${c.modules || 0} lessons)
                         </small>
 
                         <div class="bar">
@@ -552,17 +1027,22 @@ function renderLearning() {
                         </span>
                     </div>
 
-                    <button
-                        class="btn btn-sm ${c.progress === 100 ? "btn-line" : "btn-primary"}"
-                        data-learn-id="${esc(c.id)}"
-                        data-learn-progress="${c.progress}">
-
-                        ${c.progress === 100 ? "View certificate" : "Continue"}
-
-                    </button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <a class="btn btn-sm ${c.progress === 100 ? "btn-line" : "btn-primary"}"
+                           href="/learn/${esc(c.id)}">
+                            ${c.progress === 100 ? "Review Lessons" : "Continue Learning"}
+                        </a>
+                        ${
+                            c.certificateId
+                                ? `<a class="btn btn-sm btn-primary" href="#certificates">Certificate</a>`
+                                : ""
+                        }
+                    </div>
 
                 </div>
-            `).join("")
+            `
+                  )
+                  .join("")
             : `
                 <div class="card empty">
                     <b>${tab === "done" ? "No completed courses yet" : "No courses in progress"}</b>
@@ -583,11 +1063,15 @@ function renderExplore() {
     ];
 
     document.getElementById("catChips").innerHTML =
-        cats.map(c => `
+        cats
+            .map(
+                c => `
             <button class="chip ${c === cat ? "on" : ""}" data-c="${esc(c)}">
                 ${esc(c)}
             </button>
-        `).join("");
+        `
+            )
+            .join("");
 
     const l = catalog.filter(c =>
         (cat === "All" || c.category === cat) &&
@@ -596,17 +1080,17 @@ function renderExplore() {
 
     document.getElementById("catalog").innerHTML =
         l.length
-            ? l.map((c, i) => `
+            ? l
+                  .map(
+                      (c, i) => `
                 <article class="course">
 
-                    <div class="thumb" style="background:${colors[i % 4]}">
-                        ${esc(c.category.toUpperCase())}
-                    </div>
+                    ${courseThumbHtml(c, i)}
 
-                    <h4>${esc(c.title)}</h4>
+                    <h4><a href="/courses/${esc(c.id)}" style="color:inherit;text-decoration:none;">${esc(c.title)}</a></h4>
 
                     <small>
-                        ${esc(c.level)}, ${c.modules} modules
+                        ${esc(c.level)}, ${c.modules} lessons${c.price > 0 ? ` · $${c.price}` : " · Free"}
                     </small>
 
                     <div class="foot">
@@ -617,14 +1101,16 @@ function renderExplore() {
 
                         ${
                             c.enrolled
-                                ? '<span class="btn btn-sm btn-done">Enrolled</span>'
+                                ? `<a class="btn btn-sm btn-done" href="/learn/${esc(c.id)}">Open Course</a>`
                                 : `<button class="btn btn-sm btn-primary" data-e="${esc(c.id)}" data-title="${esc(c.title)}">Enroll</button>`
                         }
 
                     </div>
 
                 </article>
-            `).join("")
+            `
+                  )
+                  .join("")
             : `
                 <div class="card empty" style="grid-column:1/-1">
                     <b>No courses match "${esc(q)}"</b>
@@ -640,68 +1126,26 @@ function renderExplore() {
 
 document.getElementById("learnTabs").onclick = e => {
     const b = e.target.closest(".chip");
-
     if (!b) return;
 
     tab = b.dataset.f;
-
     document.querySelectorAll("#learnTabs .chip").forEach(x => {
         x.classList.toggle("on", x === b);
     });
 
     renderLearning();
-
     animate(document.getElementById("view-learning"));
-};
-
-document.getElementById("learnList").onclick = async e => {
-    const btn = e.target.closest("[data-learn-id]");
-    if (!btn) return;
-
-    const id = btn.dataset.learnId;
-    const cur = Number(btn.dataset.learnProgress || 0);
-
-    if (cur >= 100) {
-        location.hash = "certificates";
-        return;
-    }
-
-    const nextProgress = Math.min(100, cur + 25);
-    btn.disabled = true;
-    try {
-        const res = await window.BX.api(
-            "PATCH",
-            `/student/courses/${encodeURIComponent(id)}/progress`,
-            { progress: nextProgress },
-            reqOpts
-        );
-        await loadAllData();
-        animate(document.getElementById("view-learning"));
-        if (res.progress >= 100) {
-            toast(`Course completed! Certificate ${res.certificateId || ""} issued.`);
-        } else {
-            toast(`Lesson completed! Progress: ${res.progress}%`);
-        }
-    } catch (err) {
-        toast(err.message || "Unable to update progress.");
-    } finally {
-        btn.disabled = false;
-    }
 };
 
 document.getElementById("catChips").onclick = e => {
     const b = e.target.closest(".chip");
-
     if (!b) return;
-
     cat = b.dataset.c;
-
     renderExplore();
 };
 
 document.getElementById("catalog").onclick = async e => {
     const b = e.target.closest("[data-e]");
-
     if (!b) return;
 
     const courseId = b.dataset.e;
@@ -724,43 +1168,31 @@ document.getElementById("catalog").onclick = async e => {
 };
 
 document.addEventListener("click", async e => {
+    const openCourse = e.target.closest("[data-open-course]");
+    if (openCourse) {
+        window.location.assign(`/learn/${encodeURIComponent(openCourse.dataset.openCourse)}`);
+        return;
+    }
+
     const quizBtn = e.target.closest("[data-quiz-start]");
     if (quizBtn) {
         const quiz = quizzesList.find(item => item.id === quizBtn.dataset.quizStart);
-        if (!quiz) return;
-        const answers = [];
-        for (let i = 0; i < quiz.questions.length; i += 1) {
-            const qItem = quiz.questions[i];
-            const optsText = qItem.o.map((opt, idx) => `${idx + 1}. ${opt}`).join("\n");
-            const raw = window.prompt(
-                `Question ${i + 1}/${quiz.questions.length}: ${qItem.q}\n\n${optsText}\n\nEnter option number (1-4):`
-            );
-            if (raw === null) return;
-            const picked = Number.parseInt(raw, 10) - 1;
-            answers.push(Number.isFinite(picked) && picked >= 0 && picked <= 3 ? picked : -1);
-        }
-        try {
-            const result = await window.BX.api(
-                "POST",
-                `/student/quizzes/${encodeURIComponent(quiz.id)}/attempt`,
-                { answers },
-                reqOpts
-            );
-            await loadAllData();
-            toast(
-                `Score: ${result.score}/${result.total} (${result.passed ? "Passed" : "Did not pass"})`
-            );
-        } catch (err) {
-            toast(err.message || "Unable to submit quiz.");
-        }
+        if (quiz) openQuizModal(quiz);
+        return;
+    }
+
+    const prevBtn = e.target.closest("[data-cert-preview]");
+    if (prevBtn) {
+        const cert = certificatesList.find(c => c.certId === prevBtn.dataset.certPreview);
+        if (cert) openCertificatePreviewModal(cert);
         return;
     }
 
     const dlBtn = e.target.closest("[data-cert-download]");
     if (dlBtn) {
-        toast("Certificate PDF download is not available yet.");
+        await downloadCertificatePdf(dlBtn.dataset.certDownload);
     }
-});
+}, __sig);
 
 
 /* ==============================
@@ -771,16 +1203,13 @@ const si = document.querySelector(".search input");
 
 si.addEventListener("input", () => {
     q = si.value;
-
     renderExplore();
 });
 
 si.addEventListener("keydown", e => {
     if (e.key === "Enter") {
         q = si.value;
-
         renderExplore();
-
         location.hash = "explore";
     }
 });
@@ -865,7 +1294,6 @@ function route() {
 
     document.querySelectorAll(".nav a[href^='#']").forEach(a => {
         const on = a.getAttribute("href") === "#" + id;
-
         a.classList.toggle("active", on);
 
         if (on) {
@@ -876,9 +1304,7 @@ function route() {
     });
 
     document.getElementById("pageTitle").textContent = titles[id];
-
     document.title = titles[id] + " | BridgeX";
-
     window.scrollTo(0, 0);
 
     animate(document.getElementById("view-" + id));
@@ -918,7 +1344,9 @@ async function loadAllData() {
     hydrateSettings();
 }
 
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => {
+    if (document.getElementById("view-dashboard")) route();
+}, __sig);
 
 if (_auth) {
     loadAllData()
@@ -928,3 +1356,4 @@ if (_auth) {
             toast(err.message || "Unable to load student data.");
         });
 }
+})();

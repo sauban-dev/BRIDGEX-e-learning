@@ -1212,3 +1212,147 @@ section {
     transform: translate3d(0, 0, 0);
     visibility: visible;
 }
+
+/* =========================================
+   UPCOMING PROGRAMS SECTION
+   Replaces Find Your Program Catalogue
+========================================= */
+
+.upcoming-programs {
+    width: 100%;
+    padding: 85px 10%;
+    background: var(--bg-white);
+    overflow: hidden;
+}
+
+.upcoming-container {
+    width: 100%;
+    max-width: 1500px;
+    margin: 0 auto;
+}
+
+/* HEADING */
+
+.upcoming-heading {
+    margin-bottom: 45px;
+}
+
+.upcoming-heading h2 {
+    font-family: var(--font-main);
+    font-size: clamp(30px, 4vw, 42px);
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -2px;
+}
+
+/* POSTER GRID */
+
+.upcoming-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 35px;
+    align-items: stretch;
+}
+
+/* POSTER CARD */
+
+.upcoming-card {
+    width: 100%;
+    padding: 10px;
+    background: var(--bg-white);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    overflow: hidden;
+
+    transition:
+        transform .4s ease,
+        box-shadow .4s ease,
+        border-color .4s ease;
+}
+
+.upcoming-card:hover {
+    transform: translateY(-9px);
+    border-color: var(--sky-blue);
+    box-shadow: 0 15px 35px var(--shadow-medium);
+}
+
+/* POSTER IMAGE */
+
+.upcoming-card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 3px;
+
+    transition: transform .6s ease;
+}
+
+.upcoming-card:hover img {
+    transform: scale(1.035);
+}
+
+/* TABLET */
+
+@media (max-width: 900px) {
+    .upcoming-programs {
+        padding: 70px 7%;
+    }
+
+    .upcoming-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 25px;
+    }
+}
+
+/* MOBILE */
+
+@media (max-width: 650px) {
+    .upcoming-programs {
+        padding: 60px 6%;
+    }
+
+    .upcoming-heading {
+        margin-bottom: 30px;
+    }
+
+    .upcoming-heading h2 {
+        font-size: 32px;
+        letter-spacing: -1px;
+    }
+
+    .upcoming-grid {
+        grid-template-columns: 1fr;
+        gap: 25px;
+    }
+
+    .upcoming-card {
+        padding: 8px;
+    }
+}
+
+/* SMALL MOBILE */
+
+@media (max-width: 380px) {
+    .upcoming-heading h2 {
+        font-size: 28px;
+    }
+
+    .upcoming-programs {
+        padding: 45px 5%;
+    }
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+    .upcoming-card,
+    .upcoming-card img {
+        transition: none;
+    }
+
+    .upcoming-card:hover {
+        transform: none;
+    }
+}
+

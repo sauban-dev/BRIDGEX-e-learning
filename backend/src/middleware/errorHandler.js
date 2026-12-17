@@ -14,6 +14,12 @@ export function errorHandler(err, req, res, _next) {
       message: issue.message
     }));
     message = errors[0]?.message || "Validation failed";
+  } else if (err.name === "MulterError") {
+    status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Uploaded file exceeds the maximum allowed size."
+        : err.message || "File upload error.";
   } else if (err.type === "entity.too.large") {
     status = 413;
     message = "Request payload is too large.";

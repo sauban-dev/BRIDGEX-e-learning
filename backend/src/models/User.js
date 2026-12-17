@@ -24,8 +24,24 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
       select: false
+    },
+    authProvider: {
+      type: String,
+      enum: ["local", "google"],
+      default: "local"
+    },
+    googleId: {
+      type: String,
+      trim: true,
+      default: undefined
+    },
+    avatar: {
+      type: String,
+      trim: true,
+      default: ""
     },
     role: {
       type: String,
@@ -40,6 +56,19 @@ const userSchema = new mongoose.Schema(
     canCreate: {
       type: Boolean,
       default: true
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false
+    },
+    deletedAt: {
+      type: Date,
+      default: null
+    },
+    deletedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null
     },
     settings: {
       type: Map,
@@ -56,8 +85,9 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.index({ role: 1, active: 1, createdAt: -1 });
+userSchema.index({ role: 1, active: 1, isDeleted: 1, createdAt: -1 });
 userSchema.index({ phone: 1 }, { sparse: true });
+userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 
 applyIdTransform(userSchema);
 

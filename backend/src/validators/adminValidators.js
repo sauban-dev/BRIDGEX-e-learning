@@ -17,6 +17,8 @@ export const listQuerySchema = z.object({
   q: z.string().trim().optional().default(""),
   status: z.string().trim().optional(),
   category: z.string().trim().optional(),
+  course: z.string().trim().optional(),
+  read: z.string().trim().optional(),
   rating: z.string().trim().optional(),
   type: z.string().trim().optional(),
   level: z.string().trim().optional()
@@ -40,7 +42,18 @@ export const updateSettingsSchema = z
     allowRegistrations: z.boolean(),
     requireApproval: z.boolean(),
     emailNotifications: z.boolean(),
-    maintenanceMode: z.boolean()
+    maintenanceMode: z.boolean(),
+    certificateSignatories: z
+      .object({
+        leftName: z.string().trim().min(1).max(80).optional(),
+        leftTitle: z.string().trim().min(1).max(80).optional(),
+        rightName: z.string().trim().min(1).max(80).optional(),
+        rightTitle: z.string().trim().min(1).max(80).optional(),
+        organizationName: z.string().trim().min(1).max(100).optional(),
+        websiteUrl: z.string().trim().min(1).max(100).optional()
+      })
+      .strict()
+      .optional()
   })
   .strict();
 
@@ -109,6 +122,10 @@ export const moderateReviewSchema = z
 
 export const updateInquiryStatusSchema = z
   .object({
-    status: z.enum(["new", "in-progress", "resolved"])
+    status: z.enum(["new", "in-progress", "resolved"]).optional(),
+    isRead: z.boolean().optional()
   })
-  .strict();
+  .strict()
+  .refine((d) => d.status !== undefined || d.isRead !== undefined, {
+    message: "Provide status or isRead to update."
+  });

@@ -21,3 +21,13 @@ export const loginSchema = z
     })
   })
   .strict();
+
+export const googleAuthSchema = z
+  .object({
+    credential: z.string().trim().min(10, "Google credential token is required."),
+    role: z.enum(["student", "instructor", "admin"], {
+      errorMap: () => ({ message: "Valid role is required." })
+    }),
+    mode: z.enum(["login", "register"]).optional().default("login")
+  })
+  .strict();

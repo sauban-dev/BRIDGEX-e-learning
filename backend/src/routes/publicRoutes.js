@@ -7,7 +7,9 @@ import { validate } from "../middleware/validate.js";
 import {
   coursesQuerySchema,
   createInquirySchema,
-  createLeadSchema
+  createLeadSchema,
+  publicCertParamSchema,
+  publicCourseIdParamSchema
 } from "../validators/publicValidators.js";
 
 const router = Router();
@@ -20,6 +22,18 @@ router.get(
   "/courses",
   validate({ query: coursesQuerySchema }),
   asyncHandler(publicController.listCourses)
+);
+
+router.get(
+  "/courses/:id",
+  validate({ params: publicCourseIdParamSchema }),
+  asyncHandler(publicController.getPublicCourseDetail)
+);
+
+router.get(
+  "/certificates/:certId/verify",
+  validate({ params: publicCertParamSchema }),
+  asyncHandler(publicController.verifyPublicCertificate)
 );
 
 router.post(

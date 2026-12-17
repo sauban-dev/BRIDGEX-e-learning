@@ -1,8 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
 
 export default function FormSubmit({ mode }) {
   const navigate = useNavigate();
+  const { login, loginWithGoogle } = useAuth();
+  const roleRef = useRef("student");
 
   useEffect(() => {
     if (mode === "join") {
@@ -11,10 +14,33 @@ export default function FormSubmit({ mode }) {
 
       const radios = [...form.querySelectorAll('input[name="role"]')];
       const submitBtn = form.querySelector('button[type="submit"]');
-      const paramRole = new URLSearchParams(window.location.search).get("role");
+      const signInLink = form.querySelector('.signin-text a[href="/login"]');
+      const banner = document.getElementById("joinContextBanner");
+      const googleSection = document.getElementById("googleJoinSection");
+      const googleSlot = document.getElementById("googleSignInContainerJoin");
+
+      const params = new URLSearchParams(window.location.search);
+      const paramRole = params.get("role");
+      const enrollId = params.get("enroll");
+      const redirectParam = params.get("redirect");
       let selectedRole = paramRole === "instructor" ? "instructor" : "student";
+      roleRef.current = selectedRole;
+
+      if (banner && enrollId) {
+        banner.style.display = "block";
+        banner.textContent = "Create a Student account to complete your course enrollment.";
+      }
+
+      const buildExtraQuery = () => {
+        const q = new URLSearchParams();
+        if (redirectParam) q.set("redirect", redirectParam);
+        if (enrollId) q.set("enroll", enrollId);
+        const qs = q.toString();
+        return qs ? `&${qs}` : "";
+      };
 
       const syncRoleUI = () => {
+        roleRef.current = selectedRole;
         radios.forEach((r) => {
           r.checked = r.value === selectedRole;
         });
@@ -24,6 +50,25 @@ export default function FormSubmit({ mode }) {
               ? "Create Instructor Account →"
               : "Create Student Account →";
         }
+        if (signInLink) {
+          signInLink.setAttribute("href", `/login?role=${selectedRole}${buildExtraQuery()}`);
+        }
+      };
+
+      const finishRedirect = async (email, password, role) => {
+        if (role === "student" && (enrollId || redirectParam)) {
+          await login({ identifier: email, password, role });
+          if (enrollId) {
+            navigate(`/courses/${encodeURIComponent(enrollId)}?autoEnroll=1`, { replace: true });
+            return;
+          }
+          if (redirectParam && redirectParam.startsWith("/")) {
+            navigate(redirectParam, { replace: true });
+            return;
+          }
+        }
+        window.alert("Account created successfully! Please sign in.");
+        navigate(`/login?role=${role}${buildExtraQuery()}`);
       };
 
       const onRadioClick = (e) => {
@@ -64,8 +109,7 @@ export default function FormSubmit({ mode }) {
           if (!res.ok) {
             throw new Error(data.message || "Registration failed.");
           }
-          window.alert("Account created successfully! Please sign in.");
-          navigate(`/login?role=${selectedRole}`);
+          await finishRedirect(email, password, selectedRole);
         } catch (err) {
           window.alert(err.message || "Registration failed.");
         } finally {
@@ -73,10 +117,60 @@ export default function FormSubmit({ mode }) {
         }
       };
 
+      const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+      let pollTimer = null;
+      const initGoogle = () => {
+        if (!googleClientId || !googleSection || !googleSlot || !window.google?.accounts?.id) {
+          return false;
+        }
+        googleSection.style.display = "block";
+        googleSlot.innerHTML = "";
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          auto_select: false,
+          ux_mode: "popup",
+          callback: async (response) => {
+            if (!response?.credential) return;
+            try {
+              const user = await loginWithGoogle({
+                credential: response.credential,
+                role: roleRef.current,
+                mode: "register"
+              });
+              if (user.role === "student" && enrollId) {
+                navigate(`/courses/${encodeURIComponent(enrollId)}?autoEnroll=1`, { replace: true });
+              } else if (user.role === "student" && redirectParam && redirectParam.startsWith("/")) {
+                navigate(redirectParam, { replace: true });
+              } else {
+                window.location.assign(`/${user.role}`);
+              }
+            } catch (err) {
+              window.alert(err.message || "Google sign-up failed.");
+            }
+          }
+        });
+        window.google.accounts.id.renderButton(googleSlot, {
+          theme: "outline",
+          size: "large",
+          width: 340,
+          text: "signup_with"
+        });
+        return true;
+      };
+
+      if (googleClientId && !initGoogle()) {
+        let tries = 0;
+        pollTimer = setInterval(() => {
+          tries += 1;
+          if (initGoogle() || tries > 20) clearInterval(pollTimer);
+        }, 250);
+      }
+
       syncRoleUI();
       form.addEventListener("click", onRadioClick);
       form.addEventListener("submit", onSubmit);
       return () => {
+        if (pollTimer) clearInterval(pollTimer);
         form.removeEventListener("click", onRadioClick);
         form.removeEventListener("submit", onSubmit);
       };
@@ -150,7 +244,7 @@ export default function FormSubmit({ mode }) {
     }
 
     return undefined;
-  }, [mode, navigate]);
+  }, [mode, navigate, login, loginWithGoogle]);
 
   return null;
 }

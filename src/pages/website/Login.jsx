@@ -24,6 +24,20 @@ export default function Login() {
 <button type="button" className={"role-tab"} data-role="instructor">Instructor</button>
 <button type="button" className={"role-tab"} data-role="admin">Admin</button>
 </div>
+<div
+  id="authContextBanner"
+  style={{
+    display: "none",
+    padding: "10px 14px",
+    marginBottom: "14px",
+    borderRadius: "10px",
+    background: "rgba(51, 104, 160, 0.12)",
+    border: "1px solid rgba(51, 104, 160, 0.28)",
+    color: "#1e3a5f",
+    fontSize: "0.86rem",
+    fontWeight: 600
+  }}
+/>
 <form id="loginForm">
 <label htmlFor={"phone"}>Email or Phone number</label>
 <div className={"phone-row"}>
@@ -46,6 +60,10 @@ export default function Login() {
 <button className={"login-button"} type="submit" id="loginSubmitBtn">
                         Login as Student <span>→</span>
 </button>
+<div id="googleAuthSection" style={{ display: "none", marginTop: "14px", textAlign: "center" }}>
+  <div style={{ fontSize: "0.78rem", color: "#64748b", marginBottom: "8px" }}>or continue with Google</div>
+  <div id="googleSignInContainer" style={{ display: "flex", justifyContent: "center" }} />
+</div>
 </form>
 <p className={"signup"} id="loginSignupText">
                     New to BridgeX?

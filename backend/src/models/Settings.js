@@ -23,6 +23,14 @@ const settingsSchema = new mongoose.Schema(
     maintenanceMode: {
       type: Boolean,
       default: false
+    },
+    certificateSignatories: {
+      leftName: { type: String, trim: true, default: "Shyamjith" },
+      leftTitle: { type: String, trim: true, default: "Chief Executive Officer" },
+      rightName: { type: String, trim: true, default: "Muhammed Souban" },
+      rightTitle: { type: String, trim: true, default: "Managing Director" },
+      organizationName: { type: String, trim: true, default: "BridgeX Learning" },
+      websiteUrl: { type: String, trim: true, default: "bridgex.com" }
     }
   },
   {

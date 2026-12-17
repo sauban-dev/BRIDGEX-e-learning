@@ -106,5 +106,57 @@ describe("Public API", () => {
     expect(leadRes.status).toBe(201);
     expect(leadRes.body).toEqual({ ok: true });
     expect(await Lead.countDocuments()).toBe(1);
+
+    // Duplicate identical inquiry within 60s returns 429
+    const dupInq = await request(app).post("/api/inquiries").send({
+      name: "Rahul",
+      email: "rahul@example.com",
+      phone: "9876543210",
+      subject: "Course Enquiry",
+      message: "Need syllabus details."
+    });
+    expect(dupInq.status).toBe(429);
+  });
+
+  test("returns course detail with curriculum, notes count, and visible reviews only", async () => {
+    const cat = await Category.create({ name: "Web Dev" });
+    const hash = await bcrypt.hash("Pass1234!", 10);
+    const instructor = await User.create({
+      name: "Inst One",
+      email: "inst@bridgex.com",
+      passwordHash: hash,
+      role: "instructor"
+    });
+    const course = await Course.create({
+      title: "Fullstack React",
+      description: "Build apps",
+      category: cat._id,
+      instructor: instructor._id,
+      level: "Intermediate",
+      status: "published",
+      price: 49,
+      modules: [
+        {
+          title: "Foundations",
+          lessons: [{ title: "JSX", contentType: "text", description: "Intro" }]
+        }
+      ],
+      notes: [
+        {
+          title: "Cheat Sheet",
+          fileName: "cheat.pdf",
+          originalName: "cheat.pdf",
+          url: "/api/media/notes/cheat.pdf",
+          scope: "course"
+        }
+      ]
+    });
+
+    const detail = await request(app).get(`/api/courses/${course.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.title).toBe("Fullstack React");
+    expect(detail.body.notesCount).toBe(1);
+    expect(detail.body.modules).toHaveLength(1);
+    expect(detail.body.reviews).toEqual([]);
   });
 });

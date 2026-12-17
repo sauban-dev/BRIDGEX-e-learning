@@ -24,6 +24,16 @@ const quizSchema = new mongoose.Schema(
       ref: "Course",
       required: true
     },
+    moduleId: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+    lessonId: {
+      type: String,
+      trim: true,
+      default: ""
+    },
     title: {
       type: String,
       required: true,
@@ -31,12 +41,30 @@ const quizSchema = new mongoose.Schema(
       minlength: 2,
       maxlength: 160
     },
+    description: {
+      type: String,
+      trim: true,
+      default: ""
+    },
     passScore: {
       type: Number,
       required: true,
       min: 1,
       max: 100,
       default: 60
+    },
+    allowRetakes: {
+      type: Boolean,
+      default: true
+    },
+    maxAttempts: {
+      type: Number,
+      min: 0,
+      default: 0
+    },
+    order: {
+      type: Number,
+      default: 0
     },
     questions: {
       type: [questionSchema],
@@ -48,7 +76,7 @@ const quizSchema = new mongoose.Schema(
   }
 );
 
-quizSchema.index({ course: 1, createdAt: -1 });
+quizSchema.index({ course: 1, order: 1, createdAt: -1 });
 
 applyIdTransform(quizSchema);
 

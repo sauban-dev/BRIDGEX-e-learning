@@ -24,6 +24,22 @@ const enrollmentSchema = new mongoose.Schema(
       enum: ["in-progress", "completed"],
       default: "in-progress"
     },
+    completedLessons: {
+      type: [String],
+      default: []
+    },
+    lastAccessedLessonId: {
+      type: String,
+      default: ""
+    },
+    lastAccessedAt: {
+      type: Date,
+      default: null
+    },
+    completedAt: {
+      type: Date,
+      default: null
+    },
     enrolledAt: {
       type: Date,
       default: Date.now
@@ -35,12 +51,22 @@ const enrollmentSchema = new mongoose.Schema(
 );
 
 enrollmentSchema.pre("save", function syncStatus(next) {
-  this.status = this.progress >= 100 ? "completed" : "in-progress";
+  if (this.progress >= 100) {
+    this.status = "completed";
+    if (!this.completedAt) {
+      this.completedAt = new Date();
+    }
+  } else {
+    this.status = "in-progress";
+    this.completedAt = null;
+  }
   next();
 });
 
 enrollmentSchema.index({ student: 1, course: 1 }, { unique: true });
+enrollmentSchema.index({ student: 1, enrolledAt: -1 });
 enrollmentSchema.index({ course: 1, enrolledAt: -1 });
+enrollmentSchema.index({ status: 1, enrolledAt: -1 });
 enrollmentSchema.index({ enrolledAt: -1 });
 
 applyIdTransform(enrollmentSchema);

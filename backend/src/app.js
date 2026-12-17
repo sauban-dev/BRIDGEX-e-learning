@@ -60,9 +60,12 @@ export function createApp(options = {}) {
     );
   }
 
-  // Allow 2 MB specifically for instructor course creation (base64 thumbnail up to 1 MB decoded)
+  // Allow 2 MB specifically for instructor course creation/updates (base64 thumbnail up to 1 MB decoded)
   app.use((req, res, next) => {
-    if (req.method === "POST" && req.path === "/api/instructor/courses") {
+    if (
+      (req.method === "POST" || req.method === "PUT") &&
+      req.path.startsWith("/api/instructor/courses")
+    ) {
       return next();
     }
     return express.json({ limit: "100kb" })(req, res, next);

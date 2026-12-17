@@ -1,5 +1,6 @@
 
 document.addEventListener("DOMContentLoaded", function () {
+    if (!document.getElementById("contactForm")) return;
 
 
     // =====================================
@@ -201,4 +202,4 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
 
-});
+}, { once: true });
